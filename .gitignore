@@ -1,0 +1,16 @@
+.venv/
+.uv-cache/
+.ultralytics/
+__pycache__/
+*.py[cod]
+runs/
+weights/*
+!weights/.gitkeep
+data/raw/*/*
+!data/raw/*/.gitkeep
+data/processed/gtsdb/*
+!data/processed/gtsdb/.gitkeep
+
+# Course materials supplied locally
+/YOLO final project phases and steps.xlsx
+/final_project_template.tex
