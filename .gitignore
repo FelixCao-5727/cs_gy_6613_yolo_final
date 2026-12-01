@@ -6,11 +6,9 @@ __pycache__/
 runs/
 weights/*
 !weights/.gitkeep
+!weights/yolov8n.pt
+!weights/yolo11n.pt
 data/raw/*/*
 !data/raw/*/.gitkeep
 data/processed/gtsdb/*
 !data/processed/gtsdb/.gitkeep
-
-# Course materials supplied locally
-/YOLO final project phases and steps.xlsx
-/final_project_template.tex

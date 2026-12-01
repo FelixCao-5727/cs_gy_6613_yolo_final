@@ -1,0 +1,260 @@
+%% =====================================================================
+%%  Artificial Intelligence -- Final Project Report Template (LaTeX)
+%%  Compile with: pdflatex -> bibtex (not needed here) -> pdflatex x2
+%%  or simply upload this file + the "figures" folder to Overleaf.
+%% =====================================================================
+\documentclass[11pt]{article}
+
+%% ---------- Page layout (do not change) ----------
+\usepackage[letterpaper, margin=1in]{geometry}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage{setspace}
+\singlespacing
+
+%% ---------- Useful packages ----------
+\usepackage{amsmath, amssymb}   % equations
+\usepackage{graphicx}           % figures
+\usepackage{booktabs}           % nice tables
+\usepackage{caption}
+\usepackage{subcaption}         % side-by-side figures
+\usepackage{algorithm}
+\usepackage{algpseudocode}      % pseudocode
+\usepackage{xcolor}
+\usepackage[hidelinks]{hyperref}
+\usepackage{cite}               % numbered citations [1], [2]
+
+\graphicspath{{figures/}}
+
+%% Guidance text: delete every \guide{...} before you submit
+\newcommand{\guide}[1]{\textcolor{gray}{\textit{#1}}}
+
+%% Survey/review guidance box: delete before you submit
+\newcommand{\surveybox}[1]{%
+  \par\smallskip\noindent
+  \fcolorbox{blue!40!black}{blue!5}{\parbox{\dimexpr\linewidth-2\fboxsep-2\fboxrule}{\small #1}}%
+  \par\smallskip}
+
+%% ---------- Title block ----------
+\title{\textbf{Your Project Title: Clear, Specific, and Informative}}
+\author{
+  Student Name(s) \\
+  \texttt{netid@nyu.edu} \\[4pt]
+  Artificial Intelligence -- Final Project
+}
+\date{\today}
+
+\begin{document}
+\maketitle
+
+%% =====================================================================
+\begin{abstract}
+\guide{ In one paragraph, state the problem you studied,
+why it matters, the approach you took, your main result (with a number if
+you have one), and the main takeaway. Write the abstract last. The
+abstract does not count toward the 3-page minimum.}
+\end{abstract}
+
+\noindent\textbf{Keywords:} \guide{3--5 keywords, e.g., search, reinforcement learning, classification}
+
+%% ---------------------------------------------------------------------
+\begin{center}
+\fbox{\parbox{0.92\linewidth}{\small
+\textbf{Report requirements (delete this box before submitting).}
+The body of the report (Introduction through Conclusion) must be
+\textbf{at least 3 full pages}. Figures and tables may be included in
+those pages, but the abstract and the reference list do \textbf{not}
+count toward the minimum. Keep the page setup of this template: 11\,pt font, single spacing,
+1-inch margins, Letter paper. Every figure and table must be numbered,
+captioned, and referred to in the text. Every source you use must be cited.}}
+\end{center}
+
+%% =====================================================================
+\section{Introduction}
+\label{sec:intro}
+
+\guide{ Answer these questions:}
+\begin{itemize}
+  \item \guide{What problem are you solving, and why is it interesting or important?}
+  \item \guide{What is the AI angle? Which course concepts (search, CSPs,
+        adversarial search, evolutionary methods, learning, \dots) does it use?}
+  \item \guide{What exactly did you do? State your goal or research question.}
+  \item \guide{What are your main contributions or findings? A short bullet list is fine.}
+  \item \guide{Close with a roadmap: ``Section~\ref{sec:related} reviews related work,
+        Section~\ref{sec:method} describes our method, \dots''}
+\end{itemize}
+
+%% =====================================================================
+\section{Related Work}
+\label{sec:related}
+
+\guide{Briefly describe
+2--5 existing approaches, tools, or papers that address a similar problem,
+and say how your project is similar or different. Cite each source, for
+example: prior work has studied this problem with heuristic search~\cite{ref1}
+and with learning-based methods~\cite{ref2}. If you skip this section,
+delete it and fold any background into the Introduction.}
+
+\surveybox{\textbf{If yours is a survey/review project}, this section is
+\textbf{required} and becomes \emph{Background and Scope}:
+\begin{itemize}\setlength\itemsep{1pt}
+  \item Define the key concepts and terms the reader needs to follow the review.
+  \item Summarize existing surveys on the topic (if any) and explain what your
+        review adds: a newer time window, a narrower focus, or a different angle.
+  \item State the scope clearly: which problems, methods, and years are in,
+        and which are out.
+\end{itemize}}
+
+%% =====================================================================
+\section{Methodology}
+\label{sec:method}
+
+\guide{This is the body of the report and usually the longest section
+. Rename it if another title fits better (e.g.,
+``Approach'', ``System Design''). Describe what you did in enough detail
+that a classmate could reproduce it. Use subsections as needed.}
+
+\surveybox{\textbf{If yours is a survey/review project}, replace
+Sections~3.1--3.4 with \emph{Review Methodology and Taxonomy}
+:
+\begin{itemize}\setlength\itemsep{1pt}
+  \item \textbf{Search strategy:} which databases or sources you searched
+        (e.g., Google Scholar, IEEE Xplore, ACM Digital Library, arXiv), the
+        keywords you used, and the date range.
+  \item \textbf{Selection criteria:} what made a paper eligible
+        (inclusion/exclusion rules) and how many papers you found, screened,
+        and finally kept. A small flow diagram or table works well here.
+  \item \textbf{Taxonomy:} the categories you used to organize the papers
+        (e.g., by method family, application area, or problem type), with a
+        short explanation of each category. A tree or block diagram is a good figure.
+  \item \textbf{Review of each category:} for each category, describe the main
+        ideas and representative papers, citing every one.
+\end{itemize}}
+
+\subsection{Problem Formulation}
+\guide{Define the problem formally: states, actions, goal, cost or reward,
+inputs and outputs, or features and labels. Equations help, for example:}
+\begin{equation}
+  f(n) = g(n) + h(n),
+  \label{eq:example}
+\end{equation}
+\guide{where $g(n)$ is the path cost so far and $h(n)$ is the heuristic
+estimate. Refer to equations by number, e.g., Eq.~\eqref{eq:example}.}
+
+\subsection{Data or Environment}
+\guide{Describe the dataset, game, simulator, or environment: where it comes
+from (cite it), its size, and any preprocessing.}
+
+\subsection{Algorithm or Model}
+\guide{Explain the algorithm(s) or model(s) you implemented or used, and why.
+Pseudocode is welcome (Algorithm~\ref{alg:example}).}
+
+\begin{algorithm}[h]
+\caption{Example pseudocode (replace with your own)}
+\label{alg:example}
+\begin{algorithmic}[1]
+\Require start state $s_0$, goal test $G$
+\State $\textit{frontier} \gets \{s_0\}$
+\While{$\textit{frontier}$ is not empty}
+  \State $n \gets$ remove best node from $\textit{frontier}$
+  \If{$G(n)$} \State \Return solution path to $n$ \EndIf
+  \State add children of $n$ to $\textit{frontier}$
+\EndWhile
+\State \Return failure
+\end{algorithmic}
+\end{algorithm}
+
+\subsection{Experimental Setup}
+\guide{State how you evaluated your approach: baselines you compared against,
+metrics (accuracy, path cost, nodes expanded, win rate, runtime, \dots),
+parameter settings, number of runs, and hardware or software used.}
+
+%% =====================================================================
+\section{Results}
+\label{sec:results}
+
+\guide{ Present your results with figures and tables,
+then interpret them in words. Do not just show a chart: tell the reader
+what to notice and why it happens. Report honest results, including
+cases where your method did not work.}
+
+\surveybox{\textbf{If yours is a survey/review project}, this section
+becomes \emph{Comparative Analysis and Discussion}.  You do not run experiments; you synthesize what the
+papers report:
+\begin{itemize}\setlength\itemsep{1pt}
+  \item \textbf{Comparison table:} compare the reviewed approaches on shared
+        criteria (e.g., task, dataset, metric, reported performance,
+        strengths, limitations). Report numbers exactly as the cited papers
+        give them and cite each one.
+  \item \textbf{Trends figure:} for example, number of papers per year or per
+        category, built from the papers you selected.
+  \item \textbf{Synthesis:} what patterns emerge, where approaches agree or
+        disagree, and why.
+  \item \textbf{Open challenges and research gaps:} what is still unsolved and
+        which directions look most promising.
+\end{itemize}
+Do not just summarize papers one by one: compare and connect them.}
+
+\begin{figure}[h]
+  \centering
+  \includegraphics[width=0.75\linewidth]{example_figure.png}
+  \caption{Example figure (placeholder). Replace with your own plot and
+  write a caption that explains what the figure shows.}
+  \label{fig:example}
+\end{figure}
+
+\guide{Refer to every figure and table in the text, e.g.,
+``As Figure~\ref{fig:example} shows, \dots'' and
+``Table~\ref{tab:example} compares \dots''}
+
+\begin{table}[h]
+  \centering
+  \caption{Example results table (placeholder values; replace with your own).}
+  \label{tab:example}
+  \begin{tabular}{lccc}
+    \toprule
+    Method      & Metric 1 & Metric 2 & Runtime (s) \\
+    \midrule
+    Baseline    & --       & --       & --          \\
+    Method A    & --       & --       & --          \\
+    Your method & --       & --       & --          \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\subsection{Discussion}
+\guide{Interpret the results. Why did your method perform as it did? What
+are its limitations? What surprised you?}
+
+%% =====================================================================
+\section{Conclusion}
+\label{sec:conclusion}
+
+\guide{ Summarize what you did and what you found
+(without copying the abstract), state the limitations, and suggest
+concrete future work.}
+
+%% =====================================================================
+%% References do NOT count toward the 3-page minimum.
+%% Use a consistent style (IEEE-style numbered references shown below).
+%% Replace the placeholders with your real sources.
+\begin{thebibliography}{9}
+
+\bibitem{ref1}
+A.~Author and B.~Author, ``Title of the conference paper,'' in
+\emph{Proceedings of the Conference Name}, City, Country, Year, pp.~1--10.
+
+\bibitem{ref2}
+C.~Author, ``Title of the journal article,'' \emph{Journal Name},
+vol.~X, no.~Y, pp.~1--20, Year, doi: xx.xxxx/xxxxx.
+
+\bibitem{ref3}
+D.~Author, \emph{Title of the Book}, Xth~ed. City, Country: Publisher, Year.
+
+\bibitem{ref4}
+Name of Dataset or Software, Organization, Year. [Online]. Available:
+\url{https://example.com} (accessed Month Day, Year).
+
+\end{thebibliography}
+
+\end{document}
