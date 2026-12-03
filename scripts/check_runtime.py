@@ -4,7 +4,8 @@ from pathlib import Path
 import os
 
 ROOT = Path(__file__).resolve().parents[1]
-os.environ.setdefault("YOLO_CONFIG_DIR", str(ROOT / ".ultralytics"))
+CONFIG_DIR = Path(os.environ.setdefault("YOLO_CONFIG_DIR", str(ROOT / ".ultralytics"))).expanduser()
+(CONFIG_DIR / "Ultralytics").mkdir(parents=True, exist_ok=True)
 os.environ.setdefault("NO_ALBUMENTATIONS_UPDATE", "1")
 
 
