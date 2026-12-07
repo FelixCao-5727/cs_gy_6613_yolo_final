@@ -11,30 +11,36 @@
 <body>
     <header class="header">
         <div class="frame header-content">
-            <div>
+            <div class="header-brand">
                 <p class="project">Traffic-sign detection</p>
-                <h1>Model Training Studio</h1>
+                <div class="header-title">
+                    <h1>
+                        <span class="title-text">Model Training Studio</span>
+                        <img class="endfield-title" src="/endfield-title.png" width="2176" height="656" alt="Model Training Studio">
+                    </h1>
+                    <span id="job-status" class="status">Connecting</span>
+                </div>
             </div>
             <div class="actions">
-                <span id="job-status" class="status">Connecting</span>
                 <button id="pause" type="button" disabled>Pause</button>
                 <button id="resume" type="button" disabled>Resume</button>
                 <button id="start" class="primary" type="button" disabled>Start selected experiment</button>
-                <label class="theme-control" for="studio-theme">Theme
-                    <select id="studio-theme">
-                        <option value="studio">Studio</option>
-                        <option value="endfield">Endfield</option>
-                    </select>
-                </label>
+                <button id="studio-theme" type="button">Switch to Endfield</button>
             </div>
         </div>
         <div class="telemetry">
-            <div class="frame telemetry-content">
-                <strong id="gpu-name">GPU telemetry</strong>
-                <span id="gpu-use">Loading…</span>
-                <span id="gpu-memory"></span>
-                <span id="gpu-temp"></span>
+            <div class="telemetry-window">
+                <div class="telemetry-track">
+                    <div class="frame telemetry-content" id="gpu-telemetry">
+                        <strong class="telemetry-state">Connecting</strong>
+                        <strong id="gpu-name">GPU telemetry</strong>
+                        <span id="gpu-use">Loading…</span>
+                        <span id="gpu-memory"></span>
+                        <span id="gpu-temp"></span>
+                    </div>
+                </div>
             </div>
+            <button class="telemetry-pause" id="pause-ticker" type="button" aria-label="Pause GPU ticker" aria-pressed="false"></button>
         </div>
     </header>
     <main class="frame layout">

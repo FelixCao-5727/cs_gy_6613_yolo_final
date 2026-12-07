@@ -21,14 +21,15 @@ body, h1, h2, p, dl, dd { margin: 0; }
     display: flex; align-items: center; justify-content: space-between; gap: 16px;
 }
 .header-content { min-height: 96px; }
+.header-title { display: flex; align-items: center; gap: 12px; }
+.endfield-title { display: none; }
 .actions { flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
-.theme-control { display: flex; align-items: center; gap: 8px; margin-left: 8px; }
-.theme-control select { width: auto; }
 .project { color: var(--muted); font-size: 12px; margin-bottom: 3px; }
 h1 { font-size: 28px; line-height: 1.2; letter-spacing: -.035em; }
 h2 { font-size: 16px; font-weight: 650; }
 .telemetry { border-top: 1px solid var(--line); background: #101521; }
 .telemetry-content { justify-content: flex-start; flex-wrap: wrap; padding-block: 12px; gap: 8px 24px; }
+.telemetry-copy, .telemetry-pause, .telemetry-state, .telemetry-content span:empty { display: none; }
 .telemetry-content span, .muted { color: var(--muted); }
 .muted { font-size: 12px; line-height: 1.5; }
 .status { white-space: nowrap; font-weight: 600; }
@@ -104,7 +105,7 @@ pre { margin: 12px 0 0; padding: 12px; height: 164px; overflow: auto; background
     font-display: swap;
 }
 
-/* Endfield console: yellow signal, neutral paper, tight cuts, grid, calm motion. */
+/* Endfield console: yellow signal, neutral paper, tight cuts. */
 :root[data-theme="endfield"] {
     color-scheme: light;
     font-family: Saira, "Segoe UI", sans-serif;
@@ -119,8 +120,18 @@ pre { margin: 12px 0 0; padding: 12px; height: 164px; overflow: auto; background
     --signal: #fffa00;
     --chip: #e4e4e0;
     --cut: 7px;
-    background-image: linear-gradient(#16161609 1px, transparent 1px), linear-gradient(90deg, #16161609 1px, transparent 1px);
-    background-size: 24px 24px;
+}
+
+[data-theme="endfield"] body { isolation: isolate; }
+[data-theme="endfield"] body::before {
+    content: "";
+    position: fixed;
+    inset: 0;
+    z-index: -1;
+    pointer-events: none;
+    background: url("/topographic-background.png") center / cover no-repeat;
+    filter: invert(1);
+    opacity: .15;
 }
 
 [data-theme="endfield"] .header {
@@ -129,28 +140,105 @@ pre { margin: 12px 0 0; padding: 12px; height: 164px; overflow: auto; background
     border-color: #161616;
 }
 
-[data-theme="endfield"] .header-content { min-height: 110px; }
-[data-theme="endfield"] .project::before { content: "// "; }
-[data-theme="endfield"] .project,
-[data-theme="endfield"] .theme-control,
-[data-theme="endfield"] .status {
+[data-theme="endfield"] .header-content { min-height: 110px; padding-block: 16px; }
+[data-theme="endfield"] .header-brand { flex-shrink: 0; }
+[data-theme="endfield"] :is(.project, .title-text) { display: none; }
+[data-theme="endfield"] .header-title {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    width: clamp(172px, 18vw, 204px);
+    gap: 6px 8px;
+}
+[data-theme="endfield"] .header-title h1 { grid-column: 1 / -1; min-width: 0; }
+[data-theme="endfield"] .endfield-title {
+    display: block;
+    width: 100%;
+    height: auto;
+    mix-blend-mode: screen;
+}
+[data-theme="endfield"] .header-title::before {
+    content: "";
+    grid-area: 2 / 1;
+    align-self: stretch;
+    background: url("/endfield-chevrons.png") left center / auto 100% repeat-x;
+}
+[data-theme="endfield"] .header-title .status {
+    grid-area: 2 / 2;
     font-stretch: 112%;
     text-transform: uppercase;
     letter-spacing: .12em;
     font-size: 12px;
     font-weight: 700;
+    line-height: 1.25;
 }
-[data-theme="endfield"] .project { color: #c8c8c1; }
-[data-theme="endfield"] h1 { font-size: clamp(25px, 3vw, 38px); font-weight: 800; letter-spacing: -.025em; }
 [data-theme="endfield"] h2 { font-weight: 750; }
-[data-theme="endfield"] .telemetry { background: #252525; border-color: #484846; }
-[data-theme="endfield"] .telemetry-content span { color: #deded8; }
-[data-theme="endfield"] .status { padding: 4px 8px; border: 1px solid #a5a59d; border-radius: 0; }
-[data-theme="endfield"] .status::before { border-radius: 0; }
-[data-theme="endfield"] .status:is([data-active="true"], [data-paused="true"]) {
+[data-theme="endfield"] .telemetry {
     color: #161616;
-    border-color: var(--signal);
+    border-top: 0;
+    border-bottom: 2px solid var(--signal);
+    background-color: #eeeee9;
+    background-image: linear-gradient(#16161610 1px, transparent 1px), linear-gradient(90deg, #16161610 1px, transparent 1px);
+    background-size: 24px 24px;
+}
+[data-theme="endfield"] .telemetry-content {
+    gap: 16px;
+    font-size: clamp(1.1rem, 1.7vw, 1.6rem);
+    font-weight: 800;
+    font-variant-numeric: tabular-nums;
+    letter-spacing: .04em;
+    text-transform: uppercase;
+}
+[data-theme="endfield"] .telemetry-state {
+    display: block;
+    padding-inline: 6px;
     background: var(--signal);
+}
+[data-theme="endfield"] .telemetry-content span { color: #454541; }
+[data-theme="endfield"] .status {
+    padding: 1px 8px;
+    border: 1px solid var(--signal);
+    border-radius: 0;
+    color: #161616;
+    background: var(--signal);
+}
+[data-theme="endfield"] .status::before { border-radius: 0; }
+
+@keyframes telemetry-scroll {
+    to { transform: translateX(var(--ticker-shift, 0px)); }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+    [data-theme="endfield"] .telemetry { display: flex; }
+    [data-theme="endfield"] .telemetry-window { flex: 1; min-width: 0; overflow: hidden; }
+    [data-theme="endfield"] .telemetry-track {
+        display: flex;
+        width: max-content;
+        animation: telemetry-scroll 15s linear infinite;
+    }
+    [data-theme="endfield"] .telemetry-content {
+        flex: none;
+        flex-wrap: nowrap;
+        width: max-content;
+        margin: 0;
+        padding-right: 16px;
+        white-space: nowrap;
+    }
+    [data-theme="endfield"] .telemetry :is(.telemetry-pause, .telemetry-copy) { display: flex; }
+    [data-theme="endfield"] .telemetry .telemetry-pause {
+        align-items: center;
+        justify-content: center;
+        width: 44px;
+        padding: 0;
+        border-left: 1px solid #d0d0ca;
+        background: #eeeee9;
+        clip-path: none;
+    }
+    [data-theme="endfield"] .telemetry-pause::before { content: "Ⅱ"; font-size: 1.25rem; }
+    [data-theme="endfield"] .telemetry-pause[aria-pressed="true"]::before { content: "▶"; }
+    [data-theme="endfield"] .telemetry-window:hover .telemetry-track,
+    [data-theme="endfield"] .telemetry:has(.telemetry-pause[aria-pressed="true"]) .telemetry-track {
+        animation-play-state: paused;
+    }
 }
 
 [data-theme="endfield"] .panel {
@@ -212,7 +300,6 @@ pre { margin: 12px 0 0; padding: 12px; height: 164px; overflow: auto; background
 
 @media (max-width: 620px) {
     [data-theme="endfield"] .header-content { min-height: 0; }
-    [data-theme="endfield"] .theme-control { margin-left: 0; }
     [data-theme="endfield"] select { font-size: 16px; }
     [data-theme="endfield"] .panel h2::before { inset-block-start: -20px; }
     [data-theme="endfield"] .kpis > div { padding-block: 8px; }

@@ -24,6 +24,9 @@ STATIC_FILES = {
     "/studio.css": ("studio.css", "text/css; charset=utf-8"),
     "/studio.js": ("studio.js", "text/javascript; charset=utf-8"),
     "/Saira.ttf": ("Saira.ttf", "font/ttf"),
+    "/endfield-chevrons.png": ("endfield-chevrons.png", "image/png"),
+    "/endfield-title.png": ("endfield-title.png", "image/png"),
+    "/topographic-background.png": ("topographic-background.png", "image/png"),
 }
 ANSI = re.compile(r"\x1b\[[0-?]*[ -/]*[@-~]")
 PROGRESS = re.compile(r"^\s*(\d+)/(\d+)\s+\S+G\s+.*?\s(\d+)/(\d+)\s+([\d.]+)it/s")

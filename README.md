@@ -100,6 +100,38 @@ uv run --locked python -m traffic_signs evaluate --experiment E3-640
 uv run --locked python -m traffic_signs report --experiment E3 --experiment E3-640
 ```
 
+### Experiment 1 results
+
+E1 trained YOLOv8n from random initialization, with augmentation disabled, at 1280 px on GTSDB. The split contains 480 training scenes, 120 validation scenes, and 300 held-out test scenes. All three seeds completed training with a 200-epoch cap and 30-epoch early-stopping patience.
+
+| Seed | Epochs run | Peak validation epoch | Peak validation mAP50–95 | Final train loss | Final validation loss | Training time |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| 42 | 200 | 175 | 63.33% | 0.906 | 3.212 | 126.0 min |
+| 123 | 182 | 152 | 57.21% | 0.970 | 3.221 | 121.2 min |
+| 2026 | 163 | 133 | 57.12% | 1.033 | 3.500 | 120.8 min |
+
+Peak validation mAP50–95 averaged **59.22%** across the three seeds, with a sample standard deviation of **3.56 percentage points**. Each loss is the sum of box, classification, and distribution focal losses at the final recorded epoch. The epoch histories are saved locally in `runs/gtsdb/train/E1/seed-*/results.csv` and the **Epochs** sheet of `runs/gtsdb/train/E1/results.xlsx`.
+
+The pipeline evaluated each seed's `best.pt` on the 300 clean test scenes, which contain 361 annotated signs. Clean test mAP50–95 averaged **62.38%** with a sample standard deviation of **3.15 percentage points**.
+
+| Seed | Test mAP50 | Test mAP50–95 | Tuned small-sign recall | p95 latency (ms) | Checkpoint (MiB) |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 42 | 79.28% | 65.91% | 64.17% | 18.98 | 6.07 |
+| 123 | 74.44% | 59.82% | 55.00% | 19.05 | 6.07 |
+| 2026 | 76.06% | 61.43% | 49.17% | 19.47 | 6.06 |
+| **Mean** | **76.59%** | **62.38%** | **56.11%** | **19.17** | **6.07** |
+
+Validation selected a confidence threshold of 0.20 and an NMS IoU threshold of 0.45 for all three seeds. Mean test F1 was 79.39% at the default thresholds and 79.43% at the tuned thresholds. The latency benchmark used PyTorch FP32, batch size 1, 10 warm-up images, and 100 timed images per seed on an NVIDIA GeForce RTX 4060 Laptop GPU. Each checkpoint had 3,011,628 model parameters.
+
+| Synthetic test condition | Mean mAP50–95 | Drop from clean (percentage points) |
+| --- | ---: | ---: |
+| Reduced brightness | 36.71% | 25.68 |
+| Gaussian blur | 59.14% | 3.24 |
+| Fog | 37.63% | 24.75 |
+| Rain | 62.32% | 0.06 |
+
+The per-seed test metrics are saved locally in `runs/gtsdb/evaluation/E1/seed-*/metrics.json`. The generated tables and plots are in `runs/gtsdb/report/E1-seeds-42_123_2026/`.
+
 ### Check evaluation data and model performance
 
 From the repository root, count the scenes assigned to each split and list the results available locally.
@@ -135,7 +167,7 @@ After all core evaluations finish, run `uv run --locked python -m traffic_signs 
 
 Run `uv run --locked python -m traffic_signs studio` from the repository root and open [the local studio](http://127.0.0.1:8765).
 
-Use **Theme** in the header to switch between the dark **Studio** theme and the light **Endfield** theme. The browser remembers your choice.
+Use **Switch to Endfield** or **Switch to Studio** in the header to change themes. The browser remembers your choice. Endfield shows the job status and GPU readings in a scrolling banner with a pause control.
 
 1. Select an **Experiment** and **Seed**. The sidebar shows the model and parameters from the TOML.
 2. Click **Start selected experiment**. Training stops when all configured seeds for that experiment finish. The studio blocks starts while another training job in this repository is active.
@@ -179,7 +211,7 @@ uv run --locked python -m traffic_signs --config configs/local/gtsdb-960.toml ev
 
 #### Model checklist
 
-- [ ] **YOLOv8n from scratch (E1).** Use `yolov8n.yaml` with augmentation set to `none`.
+- [x] **YOLOv8n from scratch (E1).** All three GTSDB training seeds completed with `yolov8n.yaml` and augmentation set to `none`.
 - [ ] **COCO-pretrained YOLOv8n (E2–E4).** Check that `weights/yolov8n.pt` exists and select the intended augmentation recipe.
 - [ ] **COCO-pretrained YOLO11n (E5).** Check that `weights/yolo11n.pt` exists and use the same enhanced recipe as E4 for the architecture comparison.
 - [ ] For another model, add an experiment table with its model definition or pretrained checkpoint path, augmentation recipe, and any image-size override. Verify it appears in `plan` and run a CLI smoke check with `train --experiment <id> --seed 42 --smoke` before launching the full run from the studio.

@@ -10,13 +10,41 @@ let followActive = true;
 let starting = false;
 let controlling = false;
 
-const themeSelect = element("studio-theme");
+const themeButton = element("studio-theme");
 const themeKey = "traffic-signs-studio-theme";
+const telemetry = element("gpu-telemetry");
+const telemetryTrack = telemetry.parentElement;
+const telemetryWindow = telemetryTrack.parentElement;
+const tickerPause = element("pause-ticker");
+
+const tickerResize = new ResizeObserver(() => {
+    if (!tickerPause.offsetWidth) return;
+    const groupWidth = telemetry.getBoundingClientRect().width;
+    const windowWidth = telemetryWindow.getBoundingClientRect().width;
+    const groupCount = 1 + Math.ceil(windowWidth / groupWidth);
+    while (telemetryTrack.children.length < groupCount) {
+        const copy = telemetry.cloneNode(true);
+        copy.removeAttribute("id");
+        copy.classList.add("telemetry-copy");
+        copy.setAttribute("aria-hidden", "true");
+        for (const field of copy.children) field.removeAttribute("id");
+        telemetryTrack.append(copy);
+    }
+    while (telemetryTrack.children.length > groupCount) telemetryTrack.lastElementChild.remove();
+    telemetryTrack.style.setProperty("--ticker-shift", -groupWidth + "px");
+});
+tickerResize.observe(telemetry);
+tickerResize.observe(telemetryWindow);
+
+tickerPause.addEventListener("click", () => {
+    const paused = tickerPause.getAttribute("aria-pressed") === "true";
+    tickerPause.setAttribute("aria-pressed", String(!paused));
+});
 
 function applyTheme(value) {
     const theme = value === "endfield" ? "endfield" : "studio";
     document.documentElement.dataset.theme = theme;
-    themeSelect.value = theme;
+    themeButton.textContent = theme === "endfield" ? "Switch to Studio" : "Switch to Endfield";
     const run = snapshot?.runs.find((row) => row.id === shownRun);
     if (run) renderCharts(run);
 }
@@ -27,10 +55,11 @@ try {
     applyTheme("studio");
 }
 
-themeSelect.addEventListener("change", () => {
-    applyTheme(themeSelect.value);
+themeButton.addEventListener("click", () => {
+    const theme = document.documentElement.dataset.theme === "endfield" ? "studio" : "endfield";
+    applyTheme(theme);
     try {
-        localStorage.setItem(themeKey, themeSelect.value);
+        localStorage.setItem(themeKey, theme);
     } catch {
         // Switching still works when storage is disabled.
     }
@@ -58,6 +87,14 @@ function choices(id, values, selected) {
     select.disabled = values.length === 0;
 }
 
+function renderStatus(label, active = false, paused = false) {
+    const status = element("job-status");
+    status.textContent = label;
+    status.dataset.active = active;
+    status.dataset.paused = paused;
+    for (const group of telemetryTrack.children) group.firstElementChild.textContent = label;
+}
+
 function render() {
     const runs = snapshot.runs;
     const selected = runs.find((run) => run.id === (followActive ? snapshot.active : shownRun)) ??
@@ -69,11 +106,9 @@ function render() {
     choices("experiment", [...new Set(runs.map((run) => run.experiment))], selected.experiment);
     choices("seed", seeds, String(selected.seed));
     element("follow").disabled = !snapshot.active || (followActive && snapshot.active === shownRun);
-    const status = element("job-status");
     const paused = Boolean(snapshot.job?.paused);
-    status.textContent = paused ? "Paused" : snapshot.active ? "Training" : snapshot.busy ? "Job active" : "Idle";
-    status.dataset.active = Boolean(snapshot.active && !paused);
-    status.dataset.paused = paused;
+    const label = paused ? "Paused" : snapshot.active ? "Training" : snapshot.busy ? "Job active" : "Idle";
+    renderStatus(label, Boolean(snapshot.active && !paused), paused);
     const pendingSeeds = experimentRuns.some((run) => run.state === "pending");
     element("start").disabled = starting || Boolean(snapshot.start_block) || !pendingSeeds;
     element("pause").disabled = controlling || !snapshot.job || paused;
@@ -81,10 +116,15 @@ function render() {
     text("start-note", snapshot.start_block ?? (pendingSeeds ? "Training stops after the configured seeds finish." : "Select an experiment with pending seeds."));
 
     const gpu = snapshot.gpu;
-    text("gpu-name", gpu?.name ?? "GPU telemetry");
-    text("gpu-use", gpu ? gpu.utilization + "% utilization" : "Unavailable");
-    text("gpu-memory", gpu ? gpu.used_mib + " / " + gpu.total_mib + " MiB" : "");
-    text("gpu-temp", gpu ? gpu.temperature + "°C" : "");
+    const readings = [
+        gpu?.name ?? "GPU telemetry",
+        gpu ? gpu.utilization + "% utilization" : "Unavailable",
+        gpu ? gpu.used_mib + " / " + gpu.total_mib + " MiB" : "",
+        gpu ? gpu.temperature + "°C" : "",
+    ];
+    for (const group of telemetryTrack.children) {
+        for (const [index, reading] of readings.entries()) group.children[index + 1].textContent = reading;
+    }
 
     text("model", selected.model.split("/").at(-1));
     text("augmentation", selected.augmentation);
@@ -235,9 +275,7 @@ async function refresh() {
     try {
         await fetchStatus();
     } catch {
-        text("job-status", "Disconnected");
-        element("job-status").dataset.active = "false";
-        element("job-status").dataset.paused = "false";
+        renderStatus("Disconnected");
         for (const action of ["start", "pause", "resume"]) element(action).disabled = true;
         text("connection", "Connection lost. Showing the last update while reconnecting.");
     } finally {
