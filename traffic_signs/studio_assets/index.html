@@ -3,7 +3,7 @@
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <meta name="color-scheme" content="dark">
+    <meta name="color-scheme" content="dark light">
     <title>Model Training Studio</title>
     <link rel="stylesheet" href="/studio.css">
     <script src="/studio.js" defer></script>
@@ -19,7 +19,13 @@
                 <span id="job-status" class="status">Connecting</span>
                 <button id="pause" type="button" disabled>Pause</button>
                 <button id="resume" type="button" disabled>Resume</button>
-                <button id="start" class="primary" type="button" disabled>Start selected run</button>
+                <button id="start" class="primary" type="button" disabled>Start selected experiment</button>
+                <label class="theme-control" for="studio-theme">Theme
+                    <select id="studio-theme">
+                        <option value="studio">Studio</option>
+                        <option value="endfield">Endfield</option>
+                    </select>
+                </label>
             </div>
         </div>
         <div class="telemetry">
@@ -35,9 +41,15 @@
         <aside class="sidebar" aria-label="Run configuration">
             <section class="panel">
                 <h2>Configuration</h2>
-                <label for="experiment">Experiment</label>
+                <div class="field-heading">
+                    <label for="experiment">Experiment</label>
+                    <span class="estimate" id="experiment-eta" title="Remaining training time across the experiment’s configured seeds">—</span>
+                </div>
                 <select id="experiment" disabled></select>
-                <label for="seed">Seed</label>
+                <div class="field-heading">
+                    <label for="seed">Seed</label>
+                    <span class="estimate" id="seed-eta" title="Remaining training time for this seed at the configured epoch cap">—</span>
+                </div>
                 <select id="seed" disabled></select>
                 <dl class="settings">
                     <div><dt>Model</dt><dd id="model">—</dd></div>
@@ -68,11 +80,11 @@
                     <button id="follow" type="button" disabled>Follow active run</button>
                 </div>
                 <div class="track">
-                    <label for="epoch-progress">Epoch <span id="epoch-count">—</span></label>
+                    <label for="epoch-progress">Epoch <span class="track-values"><span id="epoch-count">—</span> <span class="estimate" id="epoch-eta">—</span></span></label>
                     <progress id="epoch-progress" value="0" max="1"></progress>
                 </div>
                 <div class="track batch-track">
-                    <label for="batch-progress">Current epoch batches <span id="batch-count">—</span></label>
+                    <label for="batch-progress">Current epoch batches <span class="track-values"><span id="batch-count">—</span> <span class="estimate" id="batch-eta">—</span></span></label>
                     <progress id="batch-progress" value="0" max="1"></progress>
                 </div>
                 <dl class="kpis">

@@ -68,15 +68,17 @@ uv run --locked python -m traffic_signs train --experiment E4 --seed 42 --smoke
 
 `prepare` verifies the archive checksum, keeps the official 300-scene test split, and selects 120 validation scenes from the 600 development scenes with split seed 42. It converts full scenes to PNG at their original dimensions, writes four-class YOLO labels (including empty label files for negatives), and saves `data.yaml`, `split_manifest.csv`, and class counts in `data/processed/gtsdb/`. `baseline` saves qualitative COCO predictions from validation scenes. The smoke run trains on 5% of the training split for one epoch and records runtime and GPU memory in `runs/gtsdb/smoke/`.
 
-After checking the smoke run, train and evaluate the core matrix.
+After checking the smoke run, train and evaluate one experiment at a time.
 
 ```powershell
-uv run --locked python -m traffic_signs train
-uv run --locked python -m traffic_signs evaluate
-uv run --locked python -m traffic_signs report
+uv run --locked python -m traffic_signs train --experiment E1
+uv run --locked python -m traffic_signs evaluate --experiment E1
+uv run --locked python -m traffic_signs report --experiment E1
 ```
 
-Add `--experiment E4 --seed 42` to run a specific experiment and seed. Repeat either option to select several. Pass `--device cpu` or a single CUDA index to `baseline`, `train`, or `evaluate`. Set the shared batch size in the TOML before launching the core runs if the 1280 smoke run exceeds available GPU memory. Pass `--config path/to/experiments.toml` **before** the stage to use a different configuration. Use a different `training.output` for settings changes. To retry a failed run, move its incomplete seed folder out of the experiment directory and run the same command. Completed runs are skipped when the settings match. Smoke weights are stored apart from regular checkpoints and are excluded from evaluation.
+Without `--experiment`, `train` picks the first unfinished experiment in the TOML. It stops after that experiment's configured seeds finish. Add `--seed 42` to train a single repeat. Pass `--device cpu` or a single CUDA index to `baseline`, `train`, or `evaluate`. Set the shared batch size in the TOML before launching the core runs if the 1280 smoke run exceeds available GPU memory. Pass `--config path/to/experiments.toml` **before** the stage to use a different configuration. Use a different `training.output` for settings changes. To retry a failed run, move its incomplete seed folder out of the experiment directory and run the same command. Completed runs are skipped when the settings match. Smoke weights are stored apart from regular checkpoints and are excluded from evaluation.
+
+The Excel log at `runs/gtsdb/train/<experiment>/results.xlsx` refreshes after each seed finishes and again when test evaluation completes. The **Runs**, **Epochs**, and **Benchmarks** sheets record the run status, training measurements, and held-out results. To rebuild the file from saved results, close it in Excel and run `uv run --locked python -m traffic_signs export-excel --experiment E1`.
 
 ### Experiment design
 
@@ -133,11 +135,15 @@ After all core evaluations finish, run `uv run --locked python -m traffic_signs 
 
 Run `uv run --locked python -m traffic_signs studio` from the repository root and open [the local studio](http://127.0.0.1:8765).
 
+Use **Theme** in the header to switch between the dark **Studio** theme and the light **Endfield** theme. The browser remembers your choice.
+
 1. Select an **Experiment** and **Seed**. The sidebar shows the model and parameters from the TOML.
-2. Click **Start selected run** for a pending run. The studio starts one experiment and seed at a time and blocks starts while another training job in this repository is active.
+2. Click **Start selected experiment**. Training stops when all configured seeds for that experiment finish. The studio blocks starts while another training job in this repository is active.
 3. Use **Pause** and **Resume** in the header to suspend and continue the same process. A paused job keeps its GPU memory allocated. If the process exits, recovery starts from the latest saved checkpoint.
 4. Use **Follow active run** to return to the live charts and console after inspecting another seed. Studio-launched jobs write `studio-training.log` under `training.output`.
 5. After training completes, run `evaluate` for that experiment and seed. The dashboard shows the test benchmark once `metrics.json` is saved.
+
+Time estimates update with the training log. The batch estimate uses measured throughput, and completed epoch timings include validation and checkpoint writes. Seed and experiment estimates assume the configured epoch cap. Early stopping can finish a run sooner.
 
 #### Set up another experiment
 
@@ -165,10 +171,10 @@ uv run --locked python -m traffic_signs --config $experimentConfig plan
 uv run --locked python -m traffic_signs --config $experimentConfig studio --port 8767
 ```
 
-Open [the experiment studio](http://127.0.0.1:8767), select **E6** and seed **42**, then click **Start selected run**. After the run finishes, evaluate that same selection in a second terminal from the repository root.
+Open [the experiment studio](http://127.0.0.1:8767), select **E6**, then click **Start selected experiment**. Use **Seed** to inspect individual repeats. After training finishes, evaluate the experiment in a second terminal from the repository root.
 
 ```powershell
-uv run --locked python -m traffic_signs --config configs/local/gtsdb-960.toml evaluate --experiment E6 --seed 42
+uv run --locked python -m traffic_signs --config configs/local/gtsdb-960.toml evaluate --experiment E6
 ```
 
 #### Model checklist
@@ -185,7 +191,8 @@ Place the official annotated `tt100k_2021.zip` in `data/raw/tt100k/`. The TT100K
 
 ```powershell
 uv run --locked python -m traffic_signs --config configs/tt100k.toml prepare
-uv run --locked python -m traffic_signs --config configs/tt100k.toml train
+uv run --locked python -m traffic_signs --config configs/tt100k.toml train --experiment E4
+uv run --locked python -m traffic_signs --config configs/tt100k.toml train --experiment E5
 uv run --locked python -m traffic_signs --config configs/tt100k.toml evaluate
 uv run --locked python -m traffic_signs --config configs/tt100k.toml report
 ```

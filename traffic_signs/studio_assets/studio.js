@@ -10,6 +10,45 @@ let followActive = true;
 let starting = false;
 let controlling = false;
 
+const themeSelect = element("studio-theme");
+const themeKey = "traffic-signs-studio-theme";
+
+function applyTheme(value) {
+    const theme = value === "endfield" ? "endfield" : "studio";
+    document.documentElement.dataset.theme = theme;
+    themeSelect.value = theme;
+    const run = snapshot?.runs.find((row) => row.id === shownRun);
+    if (run) renderCharts(run);
+}
+
+try {
+    applyTheme(localStorage.getItem(themeKey));
+} catch {
+    applyTheme("studio");
+}
+
+themeSelect.addEventListener("change", () => {
+    applyTheme(themeSelect.value);
+    try {
+        localStorage.setItem(themeKey, themeSelect.value);
+    } catch {
+        // Switching still works when storage is disabled.
+    }
+});
+
+function duration(seconds) {
+    const total = Math.max(0, Math.ceil(seconds));
+    const hours = Math.floor(total / 3600);
+    const minutes = Math.floor(total / 60) % 60;
+    if (hours) return hours + "h " + minutes + "m";
+    if (minutes) return minutes + "m " + (total % 60) + "s";
+    return total + "s";
+}
+
+function estimatedTime(seconds) {
+    return seconds == null ? "—" : "≈ " + duration(seconds) + " left";
+}
+
 function choices(id, values, selected) {
     const select = element(id);
     if (Array.from(select.options, (option) => option.value).join(",") !== values.join(",")) {
@@ -25,7 +64,8 @@ function render() {
         runs.find((run) => run.id === shownRun) ?? runs.findLast((run) => run.state === "complete") ?? runs[0];
     if (!selected) return;
     shownRun = selected.id;
-    const seeds = runs.filter((run) => run.experiment === selected.experiment).map((run) => String(run.seed));
+    const experimentRuns = runs.filter((run) => run.experiment === selected.experiment);
+    const seeds = experimentRuns.map((run) => String(run.seed));
     choices("experiment", [...new Set(runs.map((run) => run.experiment))], selected.experiment);
     choices("seed", seeds, String(selected.seed));
     element("follow").disabled = !snapshot.active || (followActive && snapshot.active === shownRun);
@@ -34,10 +74,11 @@ function render() {
     status.textContent = paused ? "Paused" : snapshot.active ? "Training" : snapshot.busy ? "Job active" : "Idle";
     status.dataset.active = Boolean(snapshot.active && !paused);
     status.dataset.paused = paused;
-    element("start").disabled = starting || Boolean(snapshot.start_block) || selected.state !== "pending";
+    const pendingSeeds = experimentRuns.some((run) => run.state === "pending");
+    element("start").disabled = starting || Boolean(snapshot.start_block) || !pendingSeeds;
     element("pause").disabled = controlling || !snapshot.job || paused;
     element("resume").disabled = controlling || !paused;
-    text("start-note", snapshot.start_block ?? (selected.state === "complete" ? "Select a pending run to launch." : ""));
+    text("start-note", snapshot.start_block ?? (pendingSeeds ? "Training stops after the configured seeds finish." : "Select an experiment with pending seeds."));
 
     const gpu = snapshot.gpu;
     text("gpu-name", gpu?.name ?? "GPU telemetry");
@@ -59,6 +100,7 @@ function render() {
     const history = selected.history;
     const latest = history.at(-1);
     const progress = selected.progress;
+    const timing = selected.timing;
     const completed = runs.filter((run) => run.state === "complete").length;
     const epoch = progress?.epoch ?? latest?.epoch ?? 0;
     const epochs = progress?.epochs ?? selected.epochs;
@@ -68,6 +110,12 @@ function render() {
     updateProgress("epoch-progress", latest?.epoch ?? 0, epochs);
     text("batch-count", progress ? progress.batch + " / " + progress.batches : "—");
     updateProgress("batch-progress", progress?.batch ?? 0, progress?.batches ?? 1);
+    text("experiment-eta", experimentRuns.every((run) => run.state === "complete") ? "Complete" : estimatedTime(timing?.experiment_left));
+    text("seed-eta", selected.state === "complete" ? "Complete" : estimatedTime(timing?.seed_left));
+    text("epoch-eta", timing?.epoch_left == null ? "" : estimatedTime(timing.epoch_left));
+    const batchEstimate = timing?.batch_seconds == null ? "" :
+        format(timing.batch_seconds, 2) + "s/batch · " + estimatedTime(timing.batches_left);
+    text("batch-eta", batchEstimate);
     text("train-loss", format(latest?.training_loss));
     text("val-loss", format(latest?.validation_loss));
     text("map", percent(latest?.map50_95));
@@ -103,8 +151,11 @@ function renderBenchmark(benchmark) {
 }
 
 function renderCharts(run) {
-    drawChart("loss-chart", run.history, [["training_loss", "#a4aaff"], ["validation_loss", "#f394b3"]], false);
-    drawChart("map-chart", run.history, [["map50", "#a4aaff"], ["map50_95", "#6fdbb0"]], true);
+    const theme = getComputedStyle(document.documentElement);
+    const color = (name) => theme.getPropertyValue(name).trim();
+    const primary = color("--indigo");
+    drawChart("loss-chart", run.history, [["training_loss", primary], ["validation_loss", color("--rose")]], false);
+    drawChart("map-chart", run.history, [["map50", primary], ["map50_95", color("--green")]], true);
 }
 
 function drawChart(id, history, series, isPercentage) {
@@ -119,7 +170,9 @@ function drawChart(id, history, series, isPercentage) {
     canvas.height = Math.round(height * ratio);
     const context = canvas.getContext("2d");
     context.scale(ratio, ratio);
-    context.font = '12px "Segoe UI", sans-serif';
+    const isEndfield = document.documentElement.dataset.theme === "endfield";
+    const theme = getComputedStyle(document.documentElement);
+    context.font = isEndfield ? '12px Saira, sans-serif' : '12px "Segoe UI", sans-serif';
     const left = 40;
     const right = width - 12;
     const top = 12;
@@ -130,8 +183,8 @@ function drawChart(id, history, series, isPercentage) {
     const last = history.at(-1).epoch;
     const x = (epoch) => left + (epoch - first) * (right - left) / Math.max(1, last - first);
     const y = (value) => bottom - value * (bottom - top) / scale;
-    context.fillStyle = "#a6aec0";
-    context.strokeStyle = "#2a3346";
+    context.fillStyle = theme.getPropertyValue("--muted").trim();
+    context.strokeStyle = theme.getPropertyValue("--line").trim();
     context.textAlign = "right";
     context.textBaseline = "middle";
     for (let row = 0; row <= 4; row += 1) {
@@ -150,10 +203,11 @@ function drawChart(id, history, series, isPercentage) {
         context.textAlign = "right";
         context.fillText(String(last), right, bottom + 8);
     }
-    for (const [key, color] of series) {
+    for (const [index, [key, color]] of series.entries()) {
         context.strokeStyle = color;
         context.fillStyle = color;
         context.lineWidth = 2;
+        context.setLineDash(isEndfield && index === 1 ? [5, 3] : []);
         context.beginPath();
         if (history.length === 1) {
             context.arc(left, y(history[0][key]), 3, 0, Math.PI * 2);
@@ -166,6 +220,7 @@ function drawChart(id, history, series, isPercentage) {
         }
         context.stroke();
     }
+    context.setLineDash([]);
 }
 
 async function fetchStatus() {
@@ -217,7 +272,7 @@ element("copy").addEventListener("click", async () => {
 element("start").addEventListener("click", async () => {
     starting = true;
     element("start").disabled = true;
-    text("start-note", "Starting the selected run…");
+    text("start-note", "Starting the selected experiment…");
     try {
         const response = await fetch("/api/start", {
             method: "POST",

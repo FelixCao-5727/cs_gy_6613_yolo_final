@@ -16,6 +16,19 @@ def run_dir(config, name, seed, smoke=False):
     return output / ("smoke" if smoke else "train") / name / f"seed-{seed}"
 
 
+def select_training_runs(config, experiments, seeds, smoke=False):
+    if experiments and len(set(experiments)) != 1:
+        raise ValueError("Train accepts one experiment per invocation.")
+    candidates = select_runs(config, experiments, seeds)
+    if experiments:
+        return candidates
+    for name, seed, _ in candidates:
+        directory = run_dir(config, name, seed, smoke)
+        if not ((directory / "run.json").is_file() and (directory / "weights" / "best.pt").is_file()):
+            return [run for run in candidates if run[0] == name]
+    return []
+
+
 def augmentation_options(profile):
     import albumentations as A
 
@@ -42,6 +55,7 @@ def augmentation_options(profile):
 
 
 def train(config, runs, device, smoke=False):
+    from .excel_log import refresh_excel_log
     import torch
     import ultralytics
     from ultralytics import YOLO
@@ -85,6 +99,7 @@ def train(config, runs, device, smoke=False):
             if previous["settings"] != settings:
                 raise ValueError(f"Settings differ from completed run {directory}. Choose a new output directory.")
             print(f"Skipping completed run {name} seed {seed}")
+            refresh_excel_log(config, name, smoke)
             continue
 
         # Claim the run directory so concurrent jobs cannot overwrite one another.
@@ -103,4 +118,5 @@ def train(config, runs, device, smoke=False):
         if not checkpoint.is_file():
             raise RuntimeError(f"Training did not produce {checkpoint}")
         write_json(completed, {"settings": settings, "elapsed_seconds": elapsed, "peak_cuda_mib": peak_mib})
+        refresh_excel_log(config, name, smoke)
         print(f"Finished {name} seed {seed} in {elapsed:.1f}s, peak CUDA allocation {peak_mib} MiB")

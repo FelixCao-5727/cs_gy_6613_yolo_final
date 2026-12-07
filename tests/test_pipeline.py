@@ -5,7 +5,7 @@ import unittest
 from traffic_signs.common import DEFAULT_CONFIG, load_config
 from traffic_signs.data import normalized_box, read_annotations, split_frames
 from traffic_signs.evaluation import load_targets, match_predictions, threshold_metrics
-from traffic_signs.training import select_runs
+from traffic_signs.training import run_dir, select_runs, select_training_runs
 
 
 class DatasetTests(unittest.TestCase):
@@ -27,6 +27,23 @@ class DatasetTests(unittest.TestCase):
 
 
 class ProtocolTests(unittest.TestCase):
+    def test_training_selects_one_experiment_and_all_its_configured_seeds(self):
+        config = load_config(DEFAULT_CONFIG)
+        with TemporaryDirectory() as directory:
+            config["training"]["output"] = directory
+            self.assertEqual(
+                [(name, seed) for name, seed, _ in select_training_runs(config, None, None)],
+                [("E1", 42), ("E1", 123), ("E1", 2026)],
+            )
+            for seed in config["training"]["seeds"]:
+                run = run_dir(config, "E1", seed)
+                (run / "weights").mkdir(parents=True)
+                (run / "weights" / "best.pt").touch()
+                (run / "run.json").touch()
+            self.assertEqual({name for name, _, _ in select_training_runs(config, None, None)}, {"E2"})
+            with self.assertRaisesRegex(ValueError, "one experiment"):
+                select_training_runs(config, ["E1", "E2"], None)
+
     def test_three_matched_seeds_and_optional_resolution(self):
         config = load_config(DEFAULT_CONFIG)
         runs = select_runs(config, None, None)

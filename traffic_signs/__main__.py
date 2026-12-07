@@ -2,7 +2,7 @@ import argparse
 
 from .common import DEFAULT_CONFIG, configure_runtime, load_config
 from .data import download, prepare
-from .training import select_runs
+from .training import select_runs, select_training_runs
 
 
 def main():
@@ -20,14 +20,19 @@ def main():
         ("train", "Train selected models"),
         ("evaluate", "Evaluate completed runs"),
         ("report", "Compile results from completed evaluations"),
+        ("export-excel", "Refresh Excel logs from saved training and evaluation data"),
     ):
         command = commands.add_parser(stage, help=help_text)
-        command.add_argument("--experiment", action="append", help="Experiment ID. Repeat to select multiple.")
-        command.add_argument("--seed", action="append", type=int, help="Training seed. Repeat to select multiple.")
+        help_text = "One experiment ID. Defaults to the first unfinished experiment." if stage == "train" else "Experiment ID. Repeat to select multiple."
+        command.add_argument("--experiment", action="append", help=help_text)
+        if stage != "export-excel":
+            command.add_argument("--seed", action="append", type=int, help="Training seed. Repeat to select multiple.")
         if stage in {"train", "evaluate"}:
             command.add_argument("--device", help="GPU index or cpu")
         if stage == "train":
             command.add_argument("--smoke", action="store_true", help="One epoch on 5%% of training data, in a separate directory")
+        if stage == "export-excel":
+            command.add_argument("--smoke", action="store_true", help="Export the smoke-test logs")
     args = parser.parse_args()
     config = load_config(args.config)
     if args.stage == "studio":
@@ -58,15 +63,23 @@ def main():
         baseline(config, device)
         return
     try:
-        runs = select_runs(config, args.experiment, args.seed)
+        if args.stage == "train":
+            runs = select_training_runs(config, args.experiment, args.seed, args.smoke)
+        else:
+            runs = select_runs(config, args.experiment, getattr(args, "seed", None))
     except KeyError as exc:
         parser.error(f"Unknown experiment {exc}. Choose from {', '.join(config['experiments'])}.")
+    except ValueError as exc:
+        parser.error(str(exc))
     if args.stage == "plan":
         for name, seed, spec in runs:
             print(name, f"seed={seed}", spec["model"], spec["augmentation"], f"imgsz={spec.get('imgsz', config['training']['imgsz'])}")
     elif args.stage == "train":
         from .training import train
 
+        if not runs:
+            print("All selected experiments are complete.")
+            return
         train(config, runs, device, args.smoke)
     elif args.stage == "evaluate":
         from .evaluation import evaluate
@@ -76,6 +89,12 @@ def main():
         from .reporting import summarize
 
         summarize(config, runs)
+    elif args.stage == "export-excel":
+        from .excel_log import export_excel_log
+
+        for name in dict.fromkeys(name for name, _, _ in runs):
+            path = export_excel_log(config, name, args.smoke)
+            print(f"Updated {path}" if path else f"No saved results for {name}")
 
 
 if __name__ == "__main__":

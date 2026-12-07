@@ -152,6 +152,7 @@ def baseline(config, device):
 
 
 def evaluate(config, runs, device):
+    from .excel_log import refresh_excel_log
     from ultralytics import YOLO
 
     root = project_path(config["data"]["prepared"])
@@ -198,4 +199,5 @@ def evaluate(config, runs, device):
             "clean": clean, "validation_selection": selected, "test_operating_points": clean_operating_points,
             "robustness": robustness, "benchmark": speed,
         })
+        refresh_excel_log(config, name)
         print(f"Evaluated {name} seed {seed}: {directory / 'metrics.json'}")

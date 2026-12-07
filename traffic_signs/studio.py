@@ -7,6 +7,7 @@ import json
 from math import isfinite
 from pathlib import Path
 import re
+from statistics import median
 import subprocess
 import sys
 from threading import Lock
@@ -22,6 +23,7 @@ STATIC_FILES = {
     "/": ("index.html", "text/html; charset=utf-8"),
     "/studio.css": ("studio.css", "text/css; charset=utf-8"),
     "/studio.js": ("studio.js", "text/javascript; charset=utf-8"),
+    "/Saira.ttf": ("Saira.ttf", "font/ttf"),
 }
 ANSI = re.compile(r"\x1b\[[0-?]*[ -/]*[@-~]")
 PROGRESS = re.compile(r"^\s*(\d+)/(\d+)\s+\S+G\s+.*?\s(\d+)/(\d+)\s+([\d.]+)it/s")
@@ -93,6 +95,63 @@ def live_progress(lines):
         if line.startswith(("Logging results to", "Starting training for", "Validating ")):
             break
     return None
+
+
+def epoch_pace(history):
+    recent = history[-8:]
+    intervals = [
+        right["seconds"] - left["seconds"]
+        for left, right in zip(recent, recent[1:])
+        if right["epoch"] == left["epoch"] + 1 and right["seconds"] > left["seconds"]
+    ]
+    if intervals:
+        return median(intervals)
+    if recent and recent[-1]["epoch"] > 0 and recent[-1]["seconds"] > 0:
+        return recent[-1]["seconds"] / recent[-1]["epoch"]
+    return None
+
+
+def add_time_estimates(runs):
+    pace_by_experiment = {}
+    first_epoch_pace = {}
+    for run in runs:
+        history = run["history"]
+        pace = epoch_pace(history)
+        if pace is not None:
+            pace_by_experiment.setdefault(run["experiment"], []).append(pace)
+        progress = run.get("progress")
+        if progress and progress["batch"] >= 5 and progress["batches_per_second"] > 0:
+            first_epoch_pace[run["experiment"]] = progress["batches"] / progress["batches_per_second"]
+
+    experiment_totals = {}
+    for run in runs:
+        history = run["history"]
+        completed = history[-1]["epoch"] if history else 0
+        remaining_epochs = max(0, run["epochs"] - completed)
+        peers = pace_by_experiment.get(run["experiment"])
+        pace = epoch_pace(history) or (median(peers) if peers else first_epoch_pace.get(run["experiment"]))
+        seed_left = 0 if run["state"] == "complete" else remaining_epochs * pace if pace is not None else None
+        timing = {"batch_seconds": None, "batches_left": None, "epoch_left": None, "seed_left": seed_left}
+
+        progress = run.get("progress")
+        if progress and progress["epoch"] == completed + 1 and progress["batch"] >= 5:
+            rate = progress["batches_per_second"]
+            if rate > 0:
+                batch_seconds = 1 / rate
+                batches_left = max(0, progress["batches"] - progress["batch"]) * batch_seconds
+                epoch_train_seconds = progress["batches"] * batch_seconds
+                # The completed epoch durations also include validation and checkpoint writes.
+                overhead = max(0, pace - epoch_train_seconds) if pace is not None else 0
+                epoch_left = batches_left + overhead
+                timing.update(batch_seconds=batch_seconds, batches_left=batches_left, epoch_left=epoch_left)
+                if pace is not None:
+                    timing["seed_left"] = epoch_left + max(0, remaining_epochs - 1) * pace
+        run["timing"] = timing
+        experiment_totals.setdefault(run["experiment"], []).append(timing["seed_left"])
+
+    for run in runs:
+        values = experiment_totals[run["experiment"]]
+        run["timing"]["experiment_left"] = sum(values) if None not in values else None
 
 
 def find_training_workers():
@@ -210,6 +269,8 @@ class Studio:
         if active is not None:
             active["state"] = "paused" if job and job["paused"] else "active"
             active["progress"] = live_progress(lines)
+        if include_details:
+            add_time_estimates(runs)
 
         if job and job["paused"]:
             start_block = "Training is paused. Resume the current job to continue."
@@ -237,18 +298,18 @@ class Studio:
                 return HTTPStatus.BAD_REQUEST, "Select a run from the configured training plan."
             if status["start_block"]:
                 return HTTPStatus.CONFLICT, status["start_block"]
-            if run["state"] != "pending":
-                return HTTPStatus.CONFLICT, "Select a pending run."
+            if not any(row["experiment"] == run["experiment"] and row["state"] == "pending" for row in status["runs"]):
+                return HTTPStatus.CONFLICT, "Select an experiment with pending seeds."
             self.output.mkdir(parents=True, exist_ok=True)
             command = [sys.executable, "-u", "-m", "traffic_signs", "--config", str(self.config_path), "train",
-                       "--experiment", run["experiment"], "--seed", str(run["seed"])]
+                       "--experiment", run["experiment"]]
             log_path = self.output / "studio-training.log"
             with log_path.open("ab") as log:
                 self.process = subprocess.Popen(
                     command, cwd=ROOT, stdout=log, stderr=subprocess.STDOUT,
                     creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
                 )
-            return HTTPStatus.ACCEPTED, "Training launched. The run will appear when initialization completes."
+            return HTTPStatus.ACCEPTED, "Experiment launched. Training stops after its configured seeds finish."
 
     def set_paused(self, job_id, paused):
         with self.lock:

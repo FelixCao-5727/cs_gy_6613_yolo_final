@@ -6,10 +6,40 @@ import unittest
 from unittest.mock import Mock, patch
 
 from traffic_signs.common import DEFAULT_CONFIG, load_config
-from traffic_signs.studio import Studio, live_progress, read_history
+from traffic_signs.studio import Studio, add_time_estimates, live_progress, read_history
 
 
 class StudioTests(unittest.TestCase):
+    def test_eta_uses_batch_rate_and_tracks_remaining_seeds_in_the_experiment(self):
+        def run(experiment, state, history, **extra):
+            return dict(experiment=experiment, state=state, history=history, epochs=5, **extra)
+
+        history = [{"epoch": 1, "seconds": 30}, {"epoch": 2, "seconds": 70}]
+        complete = run("E1", "complete", history)
+        active = run("E1", "active", history, progress={"epoch": 3, "batch": 15, "batches": 60, "batches_per_second": 2})
+        pending = run("E1", "pending", [])
+        other = run("E2", "pending", [])
+        add_time_estimates([complete, active, pending, other])
+
+        timing = active["timing"]
+        self.assertEqual(timing["batch_seconds"], 0.5)
+        self.assertEqual(timing["batches_left"], 22.5)
+        self.assertEqual(timing["epoch_left"], 32.5)
+        self.assertEqual(timing["seed_left"], 112.5)
+        self.assertEqual(timing["experiment_left"], 312.5)
+        self.assertEqual(complete["timing"]["seed_left"], 0)
+        self.assertIsNone(other["timing"]["experiment_left"])
+
+    def test_eta_uses_throughput_before_first_epoch_and_ignores_stale_batch_progress(self):
+        active = dict(experiment="E1", state="active", history=[], epochs=4,
+                      progress={"epoch": 1, "batch": 20, "batches": 100, "batches_per_second": 10})
+        add_time_estimates([active])
+        self.assertEqual(active["timing"]["seed_left"], 38)
+        active["history"] = [{"epoch": 1, "seconds": 14}]
+        add_time_estimates([active])
+        self.assertIsNone(active["timing"]["epoch_left"])
+        self.assertEqual(active["timing"]["seed_left"], 42)
+
     def test_reads_complete_epoch_and_ignores_partial_csv_row(self):
         with TemporaryDirectory() as directory:
             path = Path(directory) / "results.csv"
@@ -45,7 +75,7 @@ class StudioTests(unittest.TestCase):
             self.assertEqual(studio.start("E1-42")[0], HTTPStatus.ACCEPTED)
             command = launch.call_args.args[0]
             self.assertEqual(command[4:7], ["--config", str(config_path.resolve()), "train"])
-            self.assertEqual(command[-4:], ["--experiment", "E1", "--seed", "42"])
+            self.assertEqual(command[-2:], ["--experiment", "E1"])
             self.assertEqual(studio.start("E1-123")[0], HTTPStatus.CONFLICT)
             launch.assert_called_once()
 
