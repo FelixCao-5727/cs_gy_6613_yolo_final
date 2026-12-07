@@ -7,6 +7,7 @@ from unittest.mock import Mock, patch
 
 from traffic_signs.common import DEFAULT_CONFIG, load_config
 from traffic_signs.studio import Studio, add_time_estimates, live_progress, read_history
+from traffic_signs.training import run_dir
 
 
 class StudioTests(unittest.TestCase):
@@ -91,3 +92,35 @@ class StudioTests(unittest.TestCase):
                 self.assertEqual(studio.start("E1-42")[0], HTTPStatus.CONFLICT)
                 self.assertEqual(studio.set_paused("some-other-job", True)[0], HTTPStatus.CONFLICT)
                 worker.suspend.assert_not_called()
+
+    def test_revised_studio_lists_original_runs_from_their_own_output(self):
+        with TemporaryDirectory() as directory, patch("traffic_signs.studio.find_training_workers", return_value=[]):
+            root = Path(directory)
+            (root / "dataset.json").write_text('{"images": {"train": 480}}', encoding="utf-8")
+            original = load_config(DEFAULT_CONFIG)
+            original["training"]["output"] = root / "original"
+            run = run_dir(original, "E1", 42)
+            (run / "weights").mkdir(parents=True)
+            (run / "weights/best.pt").touch()
+            (run / "run.json").write_text('{"settings": {}}', encoding="utf-8")
+            run_dir(original, "E2", 42).mkdir(parents=True)
+
+            config_path = DEFAULT_CONFIG.with_name("experiments-revised.toml")
+            revised = load_config(config_path)
+            revised["data"]["prepared"] = root
+            revised["training"]["output"] = root / "revised"
+            with patch("traffic_signs.studio.load_config", return_value=original):
+                studio = Studio(config_path, revised)
+
+            status = studio.snapshot(include_details=False)
+            runs = {row["id"]: row for row in status["runs"]}
+            self.assertEqual(len(runs), 24)
+            self.assertEqual(runs["E1-42"]["state"], "complete")
+            self.assertEqual(runs["E2-42"]["state"], "incomplete")
+            for name in ("E3", "E4", "E5"):
+                self.assertTrue(runs[f"{name}-42"]["reference"])
+                self.assertEqual(runs[f"{name}-42"]["epochs"], 200)
+            self.assertFalse(runs["E4-revised-42"]["reference"])
+            self.assertEqual(runs["E4-revised-42"]["epochs"], 60)
+            self.assertIsNone(status["start_block"])
+            self.assertEqual(studio.start("E2-42")[0], HTTPStatus.CONFLICT)

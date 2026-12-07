@@ -40,17 +40,18 @@ def augmentation_options(profile):
     if profile == "none":
         # An explicit empty list suppresses the built-in Albumentations defaults.
         return args, []
-    if profile not in {"standard", "enhanced"}:
+    if profile not in {"standard", "enhanced", "enhanced-no-fog"}:
         raise ValueError(f"Unknown augmentation profile {profile}")
 
     args.update(translate=0.10, scale=0.30, mosaic=0.50, close_mosaic=10)
     transforms = [A.RandomBrightnessContrast(brightness_limit=0.15, contrast_limit=0, p=0.25)]
-    if profile == "enhanced":
+    if profile != "standard":
         transforms = [
             A.RandomBrightnessContrast(brightness_limit=0.25, contrast_limit=0.20, p=0.35),
             A.GaussianBlur(blur_limit=(3, 7), p=0.20),
-            A.RandomFog(fog_coef_range=(0.10, 0.35), alpha_coef=0.08, p=0.15),
         ]
+        if profile == "enhanced":
+            transforms.append(A.RandomFog(fog_coef_range=(0.10, 0.35), alpha_coef=0.08, p=0.15))
     return args, transforms
 
 

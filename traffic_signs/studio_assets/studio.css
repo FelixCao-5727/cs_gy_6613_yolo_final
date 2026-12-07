@@ -135,7 +135,7 @@ pre { margin: 12px 0 0; padding: 12px; height: 164px; overflow: auto; background
 }
 
 [data-theme="endfield"] .header {
-    background: #161616;
+    background: #161616 url("/endfield-header-background.png") center / max(50%, 480px) auto repeat-x;
     color: #f4f4f2;
     border-color: #161616;
 }

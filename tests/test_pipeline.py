@@ -1,11 +1,12 @@
 from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
+from unittest.mock import patch
 
 from traffic_signs.common import DEFAULT_CONFIG, load_config
 from traffic_signs.data import normalized_box, read_annotations, split_frames
 from traffic_signs.evaluation import load_targets, match_predictions, threshold_metrics
-from traffic_signs.training import run_dir, select_runs, select_training_runs
+from traffic_signs.training import augmentation_options, run_dir, select_runs, select_training_runs
 
 
 class DatasetTests(unittest.TestCase):
@@ -52,6 +53,32 @@ class ProtocolTests(unittest.TestCase):
         self.assertEqual(config["training"]["seeds"], [42, 123, 2026])
         self.assertEqual(config["training"]["imgsz"], 1280)
         self.assertEqual(config["experiments"]["E3-640"]["imgsz"], 640)
+
+    def test_revised_runs_use_matched_budget_and_hold_out_fog(self):
+        original = load_config(DEFAULT_CONFIG)
+        revised = load_config(DEFAULT_CONFIG.with_name("experiments-revised.toml"))
+        training = revised["training"]
+        self.assertEqual(revised["data"], original["data"])
+        self.assertEqual(revised["evaluation"], original["evaluation"])
+        self.assertNotEqual(training["output"], original["training"]["output"])
+        self.assertEqual((training["imgsz"], training["epochs"], training["patience"]), (1280, 60, 15))
+        self.assertEqual(training["seeds"], original["training"]["seeds"])
+        self.assertEqual(len(select_runs(revised, None, None)), 9)
+        for name in ("E3", "E4", "E5"):
+            expected = dict(original["experiments"][name])
+            if name != "E3":
+                expected["augmentation"] = "enhanced-no-fog"
+            self.assertEqual(revised["experiments"][f"{name}-revised"], expected)
+
+        with patch.dict("os.environ", {"NO_ALBUMENTATIONS_UPDATE": "1"}):
+            original_geometry, original_transforms = augmentation_options("enhanced")
+            revised_geometry, revised_transforms = augmentation_options("enhanced-no-fog")
+        self.assertEqual(revised_geometry, original_geometry)
+        self.assertEqual(type(original_transforms[-1]).__name__, "RandomFog")
+        self.assertEqual(
+            [repr(transform) for transform in revised_transforms],
+            [repr(transform) for transform in original_transforms[:-1]],
+        )
 
     def test_class_aware_matching_deduplicates_with_confidence_order(self):
         targets = [(0, (0, 0, 16, 16)), (1, (40, 40, 80, 80))]

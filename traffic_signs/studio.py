@@ -15,7 +15,7 @@ import time
 
 import psutil
 
-from .common import DEFAULT_CONFIG, ROOT, project_path
+from .common import DEFAULT_CONFIG, ROOT, load_config, project_path
 from .training import run_dir, select_runs
 
 ASSETS = Path(__file__).with_name("studio_assets")
@@ -25,6 +25,7 @@ STATIC_FILES = {
     "/studio.js": ("studio.js", "text/javascript; charset=utf-8"),
     "/Saira.ttf": ("Saira.ttf", "font/ttf"),
     "/endfield-chevrons.png": ("endfield-chevrons.png", "image/png"),
+    "/endfield-header-background.png": ("endfield-header-background.png", "image/png"),
     "/endfield-title.png": ("endfield-title.png", "image/png"),
     "/topographic-background.png": ("topographic-background.png", "image/png"),
 }
@@ -192,7 +193,12 @@ class Studio:
         self.config = config
         self.root = project_path(config["data"]["prepared"])
         self.output = project_path(config["training"]["output"])
-        self.plan = select_runs(config, None, None)
+        self.plans = [(config, select_runs(config, None, None), False)]
+        reference = config.get("studio", {})
+        if reference.get("reference_experiments"):
+            original = load_config(project_path(reference["reference_config"]))
+            original_runs = select_runs(original, reference["reference_experiments"], None)
+            self.plans.insert(0, (original, original_runs, True))
         self.lock = Lock()
         self.process = None
         self.gpu = None
@@ -236,7 +242,6 @@ class Studio:
         return self.gpu
 
     def snapshot(self, include_details=True):
-        training = self.config["training"]
         logs = [self.output / "full-training.log", self.output / "studio-training.log"]
         log_path = max(logs, key=modified_at)
         log_time = modified_at(log_path)
@@ -249,23 +254,26 @@ class Studio:
         dataset = read_json(self.root / "dataset.json")
         runs = []
         unfinished = []
-        for name, seed, spec in self.plan:
-            directory = run_dir(self.config, name, seed)
-            history_path = directory / "results.csv"
-            record = read_json(directory / "run.json")
-            complete = bool(record) and (directory / "weights" / "best.pt").is_file()
-            state = "complete" if complete else "incomplete" if directory.is_dir() else "pending"
-            row = dict(id=f"{name}-{seed}", experiment=name, seed=seed, model=spec["model"],
-                       augmentation=spec["augmentation"], state=state,
-                       epochs=training["epochs"], size=spec.get("imgsz", training["imgsz"]),
-                       batch=training["batch"], optimizer=training["optimizer"], lr=training["lr0"])
-            if state == "incomplete":
-                unfinished.append((max(modified_at(directory), modified_at(history_path)), row))
-            if include_details:
-                row["history"] = read_history(history_path)
-                evaluation = self.output / "evaluation" / name / f"seed-{seed}" / "metrics.json"
-                row["benchmark"] = read_json(evaluation)
-            runs.append(row)
+        for config, plan, reference in self.plans:
+            training = config["training"]
+            output = project_path(training["output"])
+            for name, seed, spec in plan:
+                directory = run_dir(config, name, seed)
+                history_path = directory / "results.csv"
+                record = read_json(directory / "run.json")
+                complete = bool(record) and (directory / "weights" / "best.pt").is_file()
+                state = "complete" if complete else "incomplete" if directory.is_dir() else "pending"
+                row = dict(id=f"{name}-{seed}", experiment=name, seed=seed, model=spec["model"],
+                           augmentation=spec["augmentation"], state=state, reference=reference,
+                           epochs=training["epochs"], size=spec.get("imgsz", training["imgsz"]),
+                           batch=training["batch"], optimizer=training["optimizer"], lr=training["lr0"])
+                if state == "incomplete" and not reference:
+                    unfinished.append((max(modified_at(directory), modified_at(history_path)), row))
+                if include_details:
+                    row["history"] = read_history(history_path)
+                    evaluation = output / "evaluation" / name / f"seed-{seed}" / "metrics.json"
+                    row["benchmark"] = read_json(evaluation)
+                runs.append(row)
 
         active = max(unfinished, key=lambda item: item[0], default=(0, None))[1] if local_busy else None
         lines = read_log(log_path) if include_details else []
@@ -299,6 +307,8 @@ class Studio:
             run = next((row for row in status["runs"] if row["id"] == run_id), None)
             if not run:
                 return HTTPStatus.BAD_REQUEST, "Select a run from the configured training plan."
+            if run["reference"]:
+                return HTTPStatus.CONFLICT, "Start this experiment from the original Training Studio."
             if status["start_block"]:
                 return HTTPStatus.CONFLICT, status["start_block"]
             if not any(row["experiment"] == run["experiment"] and row["state"] == "pending" for row in status["runs"]):

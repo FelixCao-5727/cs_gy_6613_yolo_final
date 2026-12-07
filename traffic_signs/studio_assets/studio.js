@@ -98,7 +98,8 @@ function renderStatus(label, active = false, paused = false) {
 function render() {
     const runs = snapshot.runs;
     const selected = runs.find((run) => run.id === (followActive ? snapshot.active : shownRun)) ??
-        runs.find((run) => run.id === shownRun) ?? runs.findLast((run) => run.state === "complete") ?? runs[0];
+        runs.find((run) => run.id === shownRun) ?? runs.findLast((run) => !run.reference && run.state === "complete") ??
+        runs.find((run) => !run.reference) ?? runs[0];
     if (!selected) return;
     shownRun = selected.id;
     const experimentRuns = runs.filter((run) => run.experiment === selected.experiment);
@@ -110,10 +111,11 @@ function render() {
     const label = paused ? "Paused" : snapshot.active ? "Training" : snapshot.busy ? "Job active" : "Idle";
     renderStatus(label, Boolean(snapshot.active && !paused), paused);
     const pendingSeeds = experimentRuns.some((run) => run.state === "pending");
-    element("start").disabled = starting || Boolean(snapshot.start_block) || !pendingSeeds;
+    element("start").disabled = starting || selected.reference || Boolean(snapshot.start_block) || !pendingSeeds;
     element("pause").disabled = controlling || !snapshot.job || paused;
     element("resume").disabled = controlling || !paused;
-    text("start-note", snapshot.start_block ?? (pendingSeeds ? "Training stops after the configured seeds finish." : "Select an experiment with pending seeds."));
+    const startNote = selected.reference ? "Start this experiment from the original Training Studio." : snapshot.start_block;
+    text("start-note", startNote ?? (pendingSeeds ? "Training stops after the configured seeds finish." : "Select an experiment with pending seeds."));
 
     const gpu = snapshot.gpu;
     const readings = [
@@ -145,7 +147,8 @@ function render() {
     const epoch = progress?.epoch ?? latest?.epoch ?? 0;
     const epochs = progress?.epochs ?? selected.epochs;
     text("run-title", selected.experiment + " · Seed " + selected.seed);
-    text("run-caption", states[selected.state] + " · " + completed + " of " + runs.length + " runs complete");
+    const runState = selected.reference && selected.state === "incomplete" ? "Incomplete" : states[selected.state];
+    text("run-caption", runState + " · " + completed + " of " + runs.length + " runs complete");
     text("epoch-count", epoch + " / " + epochs);
     updateProgress("epoch-progress", latest?.epoch ?? 0, epochs);
     text("batch-count", progress ? progress.batch + " / " + progress.batches : "—");
