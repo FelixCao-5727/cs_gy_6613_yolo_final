@@ -129,6 +129,69 @@ Get-Content runs/gtsdb/evaluation/E4/seed-42/metrics.json -Raw
 
 After all core evaluations finish, run `uv run --locked python -m traffic_signs report`. Compare the same three seeds across configurations using `per_seed.csv`, `summary.csv`, and `paired_differences.csv` in `runs/gtsdb/report/`.
 
+### Model Training Studio
+
+Run `uv run --locked python -m traffic_signs studio` from the repository root and open [the local studio](http://127.0.0.1:8765).
+
+1. Select an **Experiment** and **Seed**. The sidebar shows the model and parameters from the TOML.
+2. Click **Start selected run** for a pending run. The studio starts one experiment and seed at a time and blocks starts while another training job in this repository is active.
+3. Use **Pause** and **Resume** in the header to suspend and continue the same process. A paused job keeps its GPU memory allocated. If the process exits, recovery starts from the latest saved checkpoint.
+4. Use **Follow active run** to return to the live charts and console after inspecting another seed. Studio-launched jobs write `studio-training.log` under `training.output`.
+5. After training completes, run `evaluate` for that experiment and seed. The dashboard shows the test benchmark once `metrics.json` is saved.
+
+#### Set up another experiment
+
+Copy the closest template in `configs/` into the local config directory. Set a new `training.output` under `runs/` so the checkpoints and reports have their own location. Keep `data.prepared` pointed at the dataset you intend to use. Run `prepare` with the selected config if that dataset still needs to be converted.
+
+```powershell
+New-Item -ItemType Directory -Force configs/local | Out-Null
+Copy-Item configs/experiments.toml configs/local/gtsdb-960.toml
+```
+
+For a 960-pixel comparison with E4, set the copied config's `training.output` to `runs/gtsdb-960` and add this experiment table at the end. Keep the default seeds to compare matched repeats. Add `optional = true` only for variants you plan to run explicitly through the CLI. The studio lists the configured core runs.
+
+```toml
+[experiments.E6]
+model = "weights/yolov8n.pt"
+augmentation = "enhanced"
+imgsz = 960
+```
+
+Check the selected config with `plan`, then open a studio for it. The example uses port 8767 so it can open alongside the default dashboard.
+
+```powershell
+$experimentConfig = 'configs/local/gtsdb-960.toml'
+uv run --locked python -m traffic_signs --config $experimentConfig plan
+uv run --locked python -m traffic_signs --config $experimentConfig studio --port 8767
+```
+
+Open [the experiment studio](http://127.0.0.1:8767), select **E6** and seed **42**, then click **Start selected run**. After the run finishes, evaluate that same selection in a second terminal from the repository root.
+
+```powershell
+uv run --locked python -m traffic_signs --config configs/local/gtsdb-960.toml evaluate --experiment E6 --seed 42
+```
+
+#### Model checklist
+
+- [ ] **YOLOv8n from scratch (E1).** Use `yolov8n.yaml` with augmentation set to `none`.
+- [ ] **COCO-pretrained YOLOv8n (E2–E4).** Check that `weights/yolov8n.pt` exists and select the intended augmentation recipe.
+- [ ] **COCO-pretrained YOLO11n (E5).** Check that `weights/yolo11n.pt` exists and use the same enhanced recipe as E4 for the architecture comparison.
+- [ ] For another model, add an experiment table with its model definition or pretrained checkpoint path, augmentation recipe, and any image-size override. Verify it appears in `plan` and run a CLI smoke check with `train --experiment <id> --seed 42 --smoke` before launching the full run from the studio.
+- [ ] For each comparison, use the same dataset split and seed list. Check for `run.json` and `weights/best.pt` after training, then verify the evaluation produces `metrics.json` for each completed seed.
+
+### Train and benchmark on TT100K
+
+Place the official annotated `tt100k_2021.zip` in `data/raw/tt100k/`. The TT100K configuration fine-tunes YOLOv8n and YOLO11n separately from the GTSDB runs, using TT100K's sign categories. Preparation takes a seeded validation split from the official training list and keeps annotated scenes from the official test list. It excludes IDs with missing annotation records and removes training-side overlap with the test set. The optional no-sign downloads are outside this configuration.
+
+```powershell
+uv run --locked python -m traffic_signs --config configs/tt100k.toml prepare
+uv run --locked python -m traffic_signs --config configs/tt100k.toml train
+uv run --locked python -m traffic_signs --config configs/tt100k.toml evaluate
+uv run --locked python -m traffic_signs --config configs/tt100k.toml report
+```
+
+Find the prepared scenes and split manifest in `data/processed/tt100k/` and the clean benchmarks in `runs/tt100k/`. Compare the two architectures within each dataset because the label sets differ.
+
 ### Outputs
 
 | Local path | Contents |

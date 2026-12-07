@@ -21,6 +21,9 @@ def corruption_transform(name, seed):
 
 
 def build_corruptions(root, names, seed):
+    if not names:
+        return
+
     import numpy as np
     from PIL import Image
 

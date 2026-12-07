@@ -6,11 +6,13 @@ from .training import select_runs
 
 
 def main():
-    parser = argparse.ArgumentParser(description="GTSDB collection, training and evaluation pipeline")
+    parser = argparse.ArgumentParser(description="Traffic sign training and evaluation pipeline")
     parser.add_argument("--config", default=DEFAULT_CONFIG, help="Experiment TOML file")
     commands = parser.add_subparsers(dest="stage", required=True)
     commands.add_parser("download", help="Download the official GTSDB archive")
-    commands.add_parser("prepare", help="Convert the local GTSDB archive into YOLO format")
+    commands.add_parser("prepare", help="Convert the configured local archive into YOLO format")
+    studio_parser = commands.add_parser("studio", help="Serve the local model training dashboard")
+    studio_parser.add_argument("--port", type=int, default=8765, help="Local HTTP port")
     baseline_parser = commands.add_parser("baseline", help="Predict on validation images with COCO YOLOv8n")
     baseline_parser.add_argument("--device", help="GPU index or cpu")
     for stage, help_text in (
@@ -28,12 +30,23 @@ def main():
             command.add_argument("--smoke", action="store_true", help="One epoch on 5%% of training data, in a separate directory")
     args = parser.parse_args()
     config = load_config(args.config)
+    if args.stage == "studio":
+        from .studio import serve
+
+        serve(args.config, config, args.port)
+        return
+
     configure_runtime()
     if args.stage == "download":
         download(config)
         return
     if args.stage == "prepare":
-        prepare(config)
+        prepare_dataset = prepare
+        if config["data"].get("format") == "tt100k":
+            from .tt100k import prepare as prepare_tt100k
+
+            prepare_dataset = prepare_tt100k
+        prepare_dataset(config)
         return
 
     device = getattr(args, "device", None) or config["training"]["device"]

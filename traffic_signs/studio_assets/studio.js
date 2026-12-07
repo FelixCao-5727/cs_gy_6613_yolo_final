@@ -1,0 +1,267 @@
+const element = (id) => document.getElementById(id);
+const text = (id, value) => { element(id).textContent = value ?? "—"; };
+const format = (value, digits = 3) => value == null ? "—" : Number(value).toFixed(digits);
+const percent = (value) => value == null ? "—" : (value * 100).toFixed(1) + "%";
+const states = { active: "Training", paused: "Paused", complete: "Complete", pending: "Pending", incomplete: "Interrupted" };
+
+let snapshot;
+let shownRun;
+let followActive = true;
+let starting = false;
+let controlling = false;
+
+function choices(id, values, selected) {
+    const select = element(id);
+    if (Array.from(select.options, (option) => option.value).join(",") !== values.join(",")) {
+        select.replaceChildren(...values.map((value) => new Option(value, value)));
+    }
+    select.value = selected;
+    select.disabled = values.length === 0;
+}
+
+function render() {
+    const runs = snapshot.runs;
+    const selected = runs.find((run) => run.id === (followActive ? snapshot.active : shownRun)) ??
+        runs.find((run) => run.id === shownRun) ?? runs.findLast((run) => run.state === "complete") ?? runs[0];
+    if (!selected) return;
+    shownRun = selected.id;
+    const seeds = runs.filter((run) => run.experiment === selected.experiment).map((run) => String(run.seed));
+    choices("experiment", [...new Set(runs.map((run) => run.experiment))], selected.experiment);
+    choices("seed", seeds, String(selected.seed));
+    element("follow").disabled = !snapshot.active || (followActive && snapshot.active === shownRun);
+    const status = element("job-status");
+    const paused = Boolean(snapshot.job?.paused);
+    status.textContent = paused ? "Paused" : snapshot.active ? "Training" : snapshot.busy ? "Job active" : "Idle";
+    status.dataset.active = Boolean(snapshot.active && !paused);
+    status.dataset.paused = paused;
+    element("start").disabled = starting || Boolean(snapshot.start_block) || selected.state !== "pending";
+    element("pause").disabled = controlling || !snapshot.job || paused;
+    element("resume").disabled = controlling || !paused;
+    text("start-note", snapshot.start_block ?? (selected.state === "complete" ? "Select a pending run to launch." : ""));
+
+    const gpu = snapshot.gpu;
+    text("gpu-name", gpu?.name ?? "GPU telemetry");
+    text("gpu-use", gpu ? gpu.utilization + "% utilization" : "Unavailable");
+    text("gpu-memory", gpu ? gpu.used_mib + " / " + gpu.total_mib + " MiB" : "");
+    text("gpu-temp", gpu ? gpu.temperature + "°C" : "");
+
+    text("model", selected.model.split("/").at(-1));
+    text("augmentation", selected.augmentation);
+    text("size", selected.size + " px");
+    text("batch-size", selected.batch);
+    text("optimizer", selected.optimizer);
+    text("learning-rate", selected.lr);
+    text("dataset-name", snapshot.dataset?.dataset ?? (snapshot.dataset ? "GTSDB" : "Dataset"));
+    for (const split of ["train", "val", "test"]) {
+        text("n-" + split, snapshot.dataset?.images?.[split]?.toLocaleString());
+    }
+
+    const history = selected.history;
+    const latest = history.at(-1);
+    const progress = selected.progress;
+    const completed = runs.filter((run) => run.state === "complete").length;
+    const epoch = progress?.epoch ?? latest?.epoch ?? 0;
+    const epochs = progress?.epochs ?? selected.epochs;
+    text("run-title", selected.experiment + " · Seed " + selected.seed);
+    text("run-caption", states[selected.state] + " · " + completed + " of " + runs.length + " runs complete");
+    text("epoch-count", epoch + " / " + epochs);
+    updateProgress("epoch-progress", latest?.epoch ?? 0, epochs);
+    text("batch-count", progress ? progress.batch + " / " + progress.batches : "—");
+    updateProgress("batch-progress", progress?.batch ?? 0, progress?.batches ?? 1);
+    text("train-loss", format(latest?.training_loss));
+    text("val-loss", format(latest?.validation_loss));
+    text("map", percent(latest?.map50_95));
+    text("best-map", history.length ? percent(Math.max(...history.map((row) => row.map50_95))) : "—");
+
+    renderCharts(selected);
+    renderBenchmark(selected.benchmark);
+    const log = element("log");
+    const atBottom = log.scrollHeight - log.scrollTop - log.clientHeight < 24;
+    const content = snapshot.log.join("\n") || "Waiting for training log output.";
+    if (log.textContent !== content) {
+        log.textContent = content;
+        if (atBottom) log.scrollTop = log.scrollHeight;
+    }
+    text("log-source", snapshot.log.length ? snapshot.log_name : "");
+    element("copy").disabled = !snapshot.log.length;
+}
+
+function updateProgress(id, value, maximum) {
+    element(id).max = maximum;
+    element(id).value = value;
+}
+
+function renderBenchmark(benchmark) {
+    element("benchmark").hidden = !benchmark;
+    if (!benchmark) return;
+    text("test-map", percent(benchmark.clean?.map50_95));
+    text("test-recall", percent(benchmark.test_operating_points?.tuned?.small_sign_recall));
+    const latency = benchmark.benchmark?.p95_ms;
+    text("test-latency", latency == null ? "—" : format(latency, 1) + " ms");
+    const size = benchmark.benchmark?.checkpoint_bytes;
+    text("test-size", size == null ? "—" : format(size / 1048576, 1) + " MiB");
+}
+
+function renderCharts(run) {
+    drawChart("loss-chart", run.history, [["training_loss", "#a4aaff"], ["validation_loss", "#f394b3"]], false);
+    drawChart("map-chart", run.history, [["map50", "#a4aaff"], ["map50_95", "#6fdbb0"]], true);
+}
+
+function drawChart(id, history, series, isPercentage) {
+    const canvas = element(id);
+    canvas.hidden = history.length === 0;
+    canvas.nextElementSibling.hidden = !canvas.hidden;
+    if (canvas.hidden || !canvas.clientWidth) return;
+    const width = canvas.clientWidth;
+    const height = canvas.clientHeight;
+    const ratio = window.devicePixelRatio || 1;
+    canvas.width = Math.round(width * ratio);
+    canvas.height = Math.round(height * ratio);
+    const context = canvas.getContext("2d");
+    context.scale(ratio, ratio);
+    context.font = '12px "Segoe UI", sans-serif';
+    const left = 40;
+    const right = width - 12;
+    const top = 12;
+    const bottom = height - 24;
+    const peak = Math.max(0.01, ...series.flatMap(([key]) => history.map((row) => row[key])));
+    const scale = isPercentage ? 1 : peak;
+    const first = history[0].epoch;
+    const last = history.at(-1).epoch;
+    const x = (epoch) => left + (epoch - first) * (right - left) / Math.max(1, last - first);
+    const y = (value) => bottom - value * (bottom - top) / scale;
+    context.fillStyle = "#a6aec0";
+    context.strokeStyle = "#2a3346";
+    context.textAlign = "right";
+    context.textBaseline = "middle";
+    for (let row = 0; row <= 4; row += 1) {
+        const value = scale * row / 4;
+        const height = y(value);
+        context.fillText(isPercentage ? Math.round(value * 100) + "%" : format(value, peak < 1 ? 2 : 1), left - 8, height);
+        context.beginPath();
+        context.moveTo(left, height);
+        context.lineTo(right, height);
+        context.stroke();
+    }
+    context.textBaseline = "top";
+    context.textAlign = "left";
+    context.fillText("Epoch " + first, left, bottom + 8);
+    if (last !== first) {
+        context.textAlign = "right";
+        context.fillText(String(last), right, bottom + 8);
+    }
+    for (const [key, color] of series) {
+        context.strokeStyle = color;
+        context.fillStyle = color;
+        context.lineWidth = 2;
+        context.beginPath();
+        if (history.length === 1) {
+            context.arc(left, y(history[0][key]), 3, 0, Math.PI * 2);
+            context.fill();
+            continue;
+        }
+        for (const [index, row] of history.entries()) {
+            if (index === 0) context.moveTo(x(row.epoch), y(row[key]));
+            else context.lineTo(x(row.epoch), y(row[key]));
+        }
+        context.stroke();
+    }
+}
+
+async function fetchStatus() {
+    const response = await fetch("/api/status", { signal: AbortSignal.timeout(7000) });
+    if (!response.ok) throw new Error("Cannot read training status.");
+    snapshot = await response.json();
+    text("connection", "");
+    render();
+}
+
+async function refresh() {
+    try {
+        await fetchStatus();
+    } catch {
+        text("job-status", "Disconnected");
+        element("job-status").dataset.active = "false";
+        element("job-status").dataset.paused = "false";
+        for (const action of ["start", "pause", "resume"]) element(action).disabled = true;
+        text("connection", "Connection lost. Showing the last update while reconnecting.");
+    } finally {
+        window.setTimeout(refresh, 4000);
+    }
+}
+
+element("experiment").addEventListener("change", () => {
+    followActive = false;
+    const selected = snapshot.runs.filter((run) => run.experiment === element("experiment").value);
+    shownRun = (selected.find((run) => String(run.seed) === element("seed").value) ?? selected[0]).id;
+    render();
+});
+element("seed").addEventListener("change", () => {
+    followActive = false;
+    shownRun = element("experiment").value + "-" + element("seed").value;
+    render();
+});
+element("follow").addEventListener("click", () => {
+    followActive = true;
+    render();
+});
+element("copy").addEventListener("click", async () => {
+    try {
+        await navigator.clipboard.writeText(element("log").textContent);
+        text("copy", "Copied");
+    } catch {
+        text("copy", "Copy unavailable");
+    }
+    window.setTimeout(() => text("copy", "Copy log"), 1800);
+});
+element("start").addEventListener("click", async () => {
+    starting = true;
+    element("start").disabled = true;
+    text("start-note", "Starting the selected run…");
+    try {
+        const response = await fetch("/api/start", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ run: shownRun }),
+        });
+        const result = await response.json();
+        text("start-note", result.message);
+        if (response.ok) followActive = true;
+    } catch {
+        text("start-note", "Could not reach the local server.");
+    } finally {
+        starting = false;
+    }
+});
+
+async function controlTraining(action) {
+    controlling = true;
+    render();
+    const job = snapshot.job.id;
+    try {
+        const response = await fetch("/api/" + action, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ job }),
+        });
+        const result = await response.json();
+        await fetchStatus();
+        if (!response.ok) text("connection", result.message);
+    } catch {
+        text("connection", "Could not update training. Check the current job status.");
+    } finally {
+        controlling = false;
+        element("pause").disabled = !snapshot.job || snapshot.job.paused;
+        element("resume").disabled = !snapshot.job?.paused;
+    }
+}
+
+for (const action of ["pause", "resume"]) {
+    element(action).addEventListener("click", () => controlTraining(action));
+}
+
+new ResizeObserver(() => {
+    const run = snapshot?.runs.find((row) => row.id === shownRun);
+    if (run) renderCharts(run);
+}).observe(document.querySelector(".charts"));
+refresh();

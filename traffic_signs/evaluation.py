@@ -99,7 +99,7 @@ def benchmark(model, root, settings, options):
     import numpy as np
     import torch
 
-    frames = sorted((root / "images" / "test").glob("*.png"))
+    frames = sorted(path for path in (root / "images" / "test").iterdir() if path.suffix in {".png", ".jpg"})
     count = options["benchmark_images"]
     warmup = options["warmup_images"]
     if len(frames) < count + warmup or count < 100 or warmup < 1:

@@ -4,6 +4,7 @@
 __pycache__/
 *.py[cod]
 runs/
+configs/local/
 weights/*
 !weights/.gitkeep
 !weights/yolov8n.pt
@@ -12,3 +13,4 @@ data/raw/*/*
 !data/raw/*/.gitkeep
 data/processed/gtsdb/*
 !data/processed/gtsdb/.gitkeep
+data/processed/tt100k/

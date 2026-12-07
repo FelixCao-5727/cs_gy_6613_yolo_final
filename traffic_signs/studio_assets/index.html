@@ -1,0 +1,122 @@
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="color-scheme" content="dark">
+    <title>Model Training Studio</title>
+    <link rel="stylesheet" href="/studio.css">
+    <script src="/studio.js" defer></script>
+</head>
+<body>
+    <header class="header">
+        <div class="frame header-content">
+            <div>
+                <p class="project">Traffic-sign detection</p>
+                <h1>Model Training Studio</h1>
+            </div>
+            <div class="actions">
+                <span id="job-status" class="status">Connecting</span>
+                <button id="pause" type="button" disabled>Pause</button>
+                <button id="resume" type="button" disabled>Resume</button>
+                <button id="start" class="primary" type="button" disabled>Start selected run</button>
+            </div>
+        </div>
+        <div class="telemetry">
+            <div class="frame telemetry-content">
+                <strong id="gpu-name">GPU telemetry</strong>
+                <span id="gpu-use">Loading…</span>
+                <span id="gpu-memory"></span>
+                <span id="gpu-temp"></span>
+            </div>
+        </div>
+    </header>
+    <main class="frame layout">
+        <aside class="sidebar" aria-label="Run configuration">
+            <section class="panel">
+                <h2>Configuration</h2>
+                <label for="experiment">Experiment</label>
+                <select id="experiment" disabled></select>
+                <label for="seed">Seed</label>
+                <select id="seed" disabled></select>
+                <dl class="settings">
+                    <div><dt>Model</dt><dd id="model">—</dd></div>
+                    <div><dt>Augmentation</dt><dd id="augmentation">—</dd></div>
+                    <div><dt>Image size</dt><dd id="size">—</dd></div>
+                    <div><dt>Batch size</dt><dd id="batch-size">—</dd></div>
+                    <div><dt>Optimizer</dt><dd id="optimizer">—</dd></div>
+                    <div><dt>Learning rate</dt><dd id="learning-rate">—</dd></div>
+                </dl>
+                <p id="start-note" class="muted" role="status"></p>
+            </section>
+            <section class="panel">
+                <h2 id="dataset-name">Dataset</h2>
+                <dl class="settings">
+                    <div><dt>Training images</dt><dd id="n-train">—</dd></div>
+                    <div><dt>Validation images</dt><dd id="n-val">—</dd></div>
+                    <div><dt>Test images</dt><dd id="n-test">—</dd></div>
+                </dl>
+            </section>
+        </aside>
+        <div class="workspace">
+            <section class="panel progress-panel" aria-labelledby="run-title">
+                <div class="section-heading">
+                    <div>
+                        <h2 id="run-title">Run progress</h2>
+                        <p id="run-caption" class="muted"></p>
+                    </div>
+                    <button id="follow" type="button" disabled>Follow active run</button>
+                </div>
+                <div class="track">
+                    <label for="epoch-progress">Epoch <span id="epoch-count">—</span></label>
+                    <progress id="epoch-progress" value="0" max="1"></progress>
+                </div>
+                <div class="track batch-track">
+                    <label for="batch-progress">Current epoch batches <span id="batch-count">—</span></label>
+                    <progress id="batch-progress" value="0" max="1"></progress>
+                </div>
+                <dl class="kpis">
+                    <div><dt>Training loss</dt><dd id="train-loss">—</dd></div>
+                    <div><dt>Validation loss</dt><dd id="val-loss">—</dd></div>
+                    <div><dt>Validation mAP50–95</dt><dd id="map">—</dd></div>
+                    <div><dt>Best validation mAP50–95</dt><dd id="best-map">—</dd></div>
+                </dl>
+            </section>
+            <div class="charts">
+                <section class="panel chart-panel">
+                    <h2>Loss by epoch</h2>
+                    <p class="legend"><span class="indigo">Training</span><span class="rose">Validation</span></p>
+                    <canvas id="loss-chart" role="img" aria-label="Training and validation loss by epoch"></canvas>
+                    <p class="chart-empty" hidden>Waiting for epoch metrics.</p>
+                </section>
+                <section class="panel chart-panel">
+                    <h2>Validation mAP by epoch</h2>
+                    <p class="legend"><span class="indigo">mAP50</span><span class="green">mAP50–95</span></p>
+                    <canvas id="map-chart" role="img" aria-label="Validation mAP50 and mAP50–95 by epoch"></canvas>
+                    <p class="chart-empty" hidden>Waiting for epoch metrics.</p>
+                </section>
+            </div>
+            <section class="panel" id="benchmark" hidden>
+                <h2>Test benchmark</h2>
+                <dl class="kpis">
+                    <div><dt>Clean mAP50–95</dt><dd id="test-map">—</dd></div>
+                    <div><dt>Small-sign recall</dt><dd id="test-recall">—</dd></div>
+                    <div><dt>p95 latency</dt><dd id="test-latency">—</dd></div>
+                    <div><dt>Model size</dt><dd id="test-size">—</dd></div>
+                </dl>
+            </section>
+            <section class="panel console-panel" aria-labelledby="console-heading">
+                <div class="section-heading">
+                    <div>
+                        <h2 id="console-heading">Training log</h2>
+                        <p id="log-source" class="muted"></p>
+                    </div>
+                    <button id="copy" type="button" disabled>Copy log</button>
+                </div>
+                <pre id="log" tabindex="0">Connecting to the local pipeline…</pre>
+            </section>
+            <p id="connection" class="muted" role="status"></p>
+        </div>
+    </main>
+</body>
+</html>
