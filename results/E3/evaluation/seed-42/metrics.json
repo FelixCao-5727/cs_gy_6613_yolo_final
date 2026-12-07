@@ -1,0 +1,110 @@
+{
+  "experiment": "E3",
+  "seed": 42,
+  "imgsz": 1280,
+  "evaluation": {
+    "ap_confidence": 0.001,
+    "default_confidence": 0.25,
+    "default_nms_iou": 0.7,
+    "confidence_grid": [
+      0.1,
+      0.2,
+      0.25,
+      0.35,
+      0.5
+    ],
+    "nms_iou_grid": [
+      0.45,
+      0.55,
+      0.65,
+      0.7
+    ],
+    "match_iou": 0.5,
+    "small_sign_pixels": 32,
+    "corruption_seed": 6613,
+    "corruptions": [
+      "brightness",
+      "blur",
+      "fog",
+      "rain"
+    ],
+    "warmup_images": 10,
+    "benchmark_images": 100
+  },
+  "clean": {
+    "map50": 0.9829087801899188,
+    "map50_95": 0.8758075390008685
+  },
+  "validation_selection": {
+    "confidence": 0.25,
+    "nms_iou": 0.45,
+    "precision": 0.9385474860335196,
+    "recall": 0.9491525423728814,
+    "f1": 0.9438202247191012,
+    "small_sign_recall": 0.9024390243902439,
+    "small_signs": 82,
+    "true_positives": 168,
+    "false_positives": 11,
+    "false_negatives": 9
+  },
+  "test_operating_points": {
+    "default": {
+      "confidence": 0.25,
+      "nms_iou": 0.7,
+      "precision": 0.9095607235142119,
+      "recall": 0.9750692520775623,
+      "f1": 0.9411764705882352,
+      "small_sign_recall": 0.9333333333333333,
+      "small_signs": 120,
+      "true_positives": 352,
+      "false_positives": 35,
+      "false_negatives": 9
+    },
+    "tuned": {
+      "confidence": 0.25,
+      "nms_iou": 0.45,
+      "precision": 0.9166666666666666,
+      "recall": 0.9750692520775623,
+      "f1": 0.9449664429530202,
+      "small_sign_recall": 0.9333333333333333,
+      "small_signs": 120,
+      "true_positives": 352,
+      "false_positives": 32,
+      "false_negatives": 9
+    }
+  },
+  "robustness": {
+    "brightness": {
+      "map50": 0.7593337664254483,
+      "map50_95": 0.6092990433346959,
+      "map50_95_drop": 0.26650849566617263
+    },
+    "blur": {
+      "map50": 0.9379290448212848,
+      "map50_95": 0.799901448857106,
+      "map50_95_drop": 0.07590609014376248
+    },
+    "fog": {
+      "map50": 0.6459666168010918,
+      "map50_95": 0.4628795858206189,
+      "map50_95_drop": 0.4129279531802496
+    },
+    "rain": {
+      "map50": 0.9751008945152644,
+      "map50_95": 0.8629554112744614,
+      "map50_95_drop": 0.012852127726407092
+    }
+  },
+  "benchmark": {
+    "mean_ms": 22.17806600048789,
+    "p95_ms": 23.173259996110573,
+    "fps": 45.08959437572245,
+    "timed_images": 100,
+    "hardware": "NVIDIA GeForce RTX 3070 Ti Laptop GPU",
+    "device": "0",
+    "backend": "PyTorch",
+    "precision": "FP32",
+    "parameters": 3011628,
+    "checkpoint_bytes": 6332650
+  }
+}
