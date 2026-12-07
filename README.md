@@ -184,6 +184,36 @@ Validation selected a confidence threshold of 0.20 and an NMS IoU threshold of 0
 
 The per-seed test metrics are saved locally in `runs/gtsdb/evaluation/E1/seed-*/metrics.json`. The generated tables and plots are in `runs/gtsdb/report/E1-seeds-42_123_2026/`.
 
+### Experiment 2 results
+
+E2 fine-tuned COCO-pretrained YOLOv8n, with augmentation disabled, at 1280 px on the same GTSDB split as E1. All three seeds stopped early under the 30-epoch patience.
+
+| Seed | Epochs run | Peak validation epoch | Peak validation mAP50–95 |
+| --- | ---: | ---: | ---: |
+| 42 | 96 | 66 | 80.08% |
+| 123 | 133 | 103 | 80.36% |
+| 2026 | 161 | 131 | 81.86% |
+
+Peak validation mAP50–95 averaged **80.77%**. Clean test mAP50–95 averaged **87.04%** with a sample standard deviation of **0.60 percentage points**.
+
+| Seed | Test mAP50 | Test mAP50–95 | Tuned small-sign recall | p95 latency (ms) | Checkpoint (MiB) |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 42 | 96.87% | 86.38% | 90.83% | 14.85 | 6.04 |
+| 123 | 97.34% | 87.19% | 91.67% | 13.73 | 6.04 |
+| 2026 | 97.19% | 87.55% | 90.00% | 12.86 | 6.04 |
+| **Mean** | **97.13%** | **87.04%** | **90.83%** | **13.81** | **6.04** |
+
+Validation selected a confidence threshold of 0.20 and an NMS IoU threshold of 0.45 for all three seeds. Mean test F1 was 95.53% at the default thresholds and 95.28% at the tuned thresholds. The latency benchmark used PyTorch FP32, batch size 1, 10 warm-up images, and 100 timed images per seed on an NVIDIA GeForce RTX 5070 Laptop GPU, so E2 latency is not comparable with the E1 figures measured on the RTX 4060. Each checkpoint had 3,011,628 model parameters.
+
+| Synthetic test condition | Mean mAP50–95 | Drop from clean (percentage points) |
+| --- | ---: | ---: |
+| Reduced brightness | 62.00% | 25.04 |
+| Gaussian blur | 77.92% | 9.12 |
+| Fog | 45.32% | 41.72 |
+| Rain | 85.83% | 1.21 |
+
+The per-seed test metrics are saved locally in `runs/gtsdb/evaluation/E2/seed-*/metrics.json`. The generated tables and plots are in `runs/gtsdb/report/E2-seeds-42_123_2026/`.
+
 ### Check evaluation data and model performance
 
 From the repository root, count the scenes assigned to each split and list the results available locally.
