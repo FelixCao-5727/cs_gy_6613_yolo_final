@@ -14,6 +14,7 @@ Paths are relative to the repository root.
 | [`scripts/check_runtime.py`](scripts/check_runtime.py) | GPU inference smoke test for both checkpoints |
 | [`scripts/download_weights.ps1`](scripts/download_weights.ps1) | Retrieves missing checkpoints from the official release |
 | [`configs/experiments.toml`](configs/experiments.toml) | Dataset, training, evaluation, and experiment settings |
+| [`configs/experiments-revised.toml`](configs/experiments-revised.toml) | Shorter GTSDB runs, with original run history available in the revised Studio |
 | [`traffic_signs/`](traffic_signs/) | Collection, preparation, training, evaluation, and reporting pipeline |
 | [`YOLO final project phases and steps.xlsx`](YOLO%20final%20project%20phases%20and%20steps.xlsx) | Course project plan |
 | [`final_project_template.tex`](final_project_template.tex) | Overleaf report template |
@@ -32,6 +33,30 @@ uv run --locked python scripts/check_runtime.py
 ```
 
 If `uv` cannot find Python 3.12, pass the full path to `python.exe` as `--python`. The smoke test uses GPU 0. For CPU-only use, skip that test and set `device=cpu` in the commands below.
+
+## Run the Model Training Studio
+
+From the repository root, start the original Studio for E1–E5. Keep the PowerShell terminal open while using the UI.
+
+```powershell
+uv run --locked python -m traffic_signs studio
+```
+
+Open the [original Training Studio](http://127.0.0.1:8765). For revised runs, start a separate Studio in another terminal.
+
+```powershell
+uv run --locked python -m traffic_signs --config configs/experiments-revised.toml studio --port 8768
+```
+
+The [revised Training Studio](http://127.0.0.1:8768) can train E3-revised, E4-revised, and E5-revised. Select original E1–E5 there to view their saved histories and benchmarks. Use the original Studio to start those experiments.
+
+1. On a fresh clone, [download and prepare GTSDB](#run-the-experiment-pipeline) before starting training. Select an **Experiment** and **Seed** to view its configuration.
+2. Click **Start selected experiment**. The job runs the configured seeds and stops when that experiment finishes. The start control becomes available once any active training job finishes.
+3. Use **Pause** and **Resume** to suspend or continue the current process. A paused job keeps its GPU memory allocated. If the process exits, recovery starts from the latest saved checkpoint.
+4. Inspect loss, validation mAP, and time estimates by seed. Use **Follow active run** to switch back to the running seed. Studio-launched jobs write `studio-training.log` under `training.output`.
+5. After training, [run the evaluation stage](#check-evaluation-data-and-model-performance) with the same config. The dashboard shows the held-out test benchmark once `metrics.json` is saved.
+
+Use the theme button in the header to switch between Studio and Endfield. The browser remembers your choice. Endfield shows the job status and GPU readings in a scrolling banner with a pause control. The batch estimate uses measured throughput. Seed and experiment estimates assume the configured epoch cap, and early stopping can finish a run sooner.
 
 ## Run inference
 
@@ -100,6 +125,33 @@ uv run --locked python -m traffic_signs evaluate --experiment E3-640
 uv run --locked python -m traffic_signs report --experiment E3 --experiment E3-640
 ```
 
+### Revised GTSDB experiments
+
+The revised configuration uses the same GTSDB split, 1280 px inputs, and seeds 42, 123, and 2026. Each run has a 60-epoch cap and 15-epoch early-stopping patience. Outputs go to `runs/gtsdb-revised/`.
+
+| Run | COCO initialization | Augmentation |
+| --- | --- | --- |
+| `E3-revised` | YOLOv8n | Standard, matched control for the shorter budget |
+| `E4-revised` | YOLOv8n | Enhanced brightness, contrast, blur, and geometry |
+| `E5-revised` | YOLO11n | Same enhanced recipe as `E4-revised` |
+
+Compare `E3-revised` with `E4-revised` for augmentation and `E4-revised` with `E5-revised` for architecture. Fog and rain are held out of training and included in test evaluation. Keep the original E1 and E2 runs for the transfer-learning comparison.
+
+From the repository root, check the plan and run each experiment separately. Prepare GTSDB with the default config first if needed. The optional smoke command runs one epoch on a subset and stores its output under `smoke/`.
+
+```powershell
+$revised = 'configs/experiments-revised.toml'
+uv run --locked python -m traffic_signs --config $revised plan
+uv run --locked python -m traffic_signs --config $revised train --experiment E4-revised --seed 42 --smoke
+uv run --locked python -m traffic_signs --config $revised train --experiment E3-revised
+uv run --locked python -m traffic_signs --config $revised train --experiment E4-revised
+uv run --locked python -m traffic_signs --config $revised train --experiment E5-revised
+uv run --locked python -m traffic_signs --config $revised evaluate
+uv run --locked python -m traffic_signs --config $revised report
+```
+
+The report writes per-seed metrics, summary statistics, and matched mAP differences to `runs/gtsdb-revised/report/`. The `results.xlsx` workbook in each experiment's training folder contains epoch timing and test benchmarks.
+
 ### Experiment 1 results
 
 E1 trained YOLOv8n from random initialization, with augmentation disabled, at 1280 px on GTSDB. The split contains 480 training scenes, 120 validation scenes, and 300 held-out test scenes. All three seeds completed training with a 200-epoch cap and 30-epoch early-stopping patience.
@@ -163,21 +215,7 @@ Get-Content runs/gtsdb/evaluation/E4/seed-42/metrics.json -Raw
 
 After all core evaluations finish, run `uv run --locked python -m traffic_signs report`. Compare the same three seeds across configurations using `per_seed.csv`, `summary.csv`, and `paired_differences.csv` in `runs/gtsdb/report/`.
 
-### Model Training Studio
-
-Run `uv run --locked python -m traffic_signs studio` from the repository root and open [the local studio](http://127.0.0.1:8765).
-
-Use **Switch to Endfield** or **Switch to Studio** in the header to change themes. The browser remembers your choice. Endfield shows the job status and GPU readings in a scrolling banner with a pause control.
-
-1. Select an **Experiment** and **Seed**. The sidebar shows the model and parameters from the TOML.
-2. Click **Start selected experiment**. Training stops when all configured seeds for that experiment finish. The studio blocks starts while another training job in this repository is active.
-3. Use **Pause** and **Resume** in the header to suspend and continue the same process. A paused job keeps its GPU memory allocated. If the process exits, recovery starts from the latest saved checkpoint.
-4. Use **Follow active run** to return to the live charts and console after inspecting another seed. Studio-launched jobs write `studio-training.log` under `training.output`.
-5. After training completes, run `evaluate` for that experiment and seed. The dashboard shows the test benchmark once `metrics.json` is saved.
-
-Time estimates update with the training log. The batch estimate uses measured throughput, and completed epoch timings include validation and checkpoint writes. Seed and experiment estimates assume the configured epoch cap. Early stopping can finish a run sooner.
-
-#### Set up another experiment
+### Set up another experiment
 
 Copy the closest template in `configs/` into the local config directory. Set a new `training.output` under `runs/` so the checkpoints and reports have their own location. Keep `data.prepared` pointed at the dataset you intend to use. Run `prepare` with the selected config if that dataset still needs to be converted.
 
@@ -209,7 +247,7 @@ Open [the experiment studio](http://127.0.0.1:8767), select **E6**, then click *
 uv run --locked python -m traffic_signs --config configs/local/gtsdb-960.toml evaluate --experiment E6
 ```
 
-#### Model checklist
+### Model checklist
 
 - [x] **YOLOv8n from scratch (E1).** All three GTSDB training seeds completed with `yolov8n.yaml` and augmentation set to `none`.
 - [ ] **COCO-pretrained YOLOv8n (E2–E4).** Check that `weights/yolov8n.pt` exists and select the intended augmentation recipe.
