@@ -2,8 +2,14 @@ import csv
 import json
 from statistics import mean, stdev
 
-from .common import project_path, write_csv
-from .training import run_dir, select_runs
+from project_runtime import project_path, write_csv
+from training import run_dir, select_runs
+
+
+PAIRED_COMPARISONS = (
+    ("E1", "E2"), ("E2", "E3"), ("E3", "E4"), ("E4", "E5"), ("E3-640", "E3"),
+    ("E3-revised", "E4-revised"), ("E4-revised", "E5-revised"),
+)
 
 
 def summarize(config, runs):
@@ -64,7 +70,7 @@ def summarize(config, runs):
             })
     lookup = {(row["experiment"], row["seed"]): row for row in observations}
     differences = []
-    for first, second in (("E1", "E2"), ("E2", "E3"), ("E3", "E4"), ("E4", "E5"), ("E3-640", "E3")):
+    for first, second in PAIRED_COMPARISONS:
         for seed in sorted({row["seed"] for row in observations}):
             before, after = lookup.get((first, seed)), lookup.get((second, seed))
             if before and after:

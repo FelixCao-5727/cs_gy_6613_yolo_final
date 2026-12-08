@@ -2,9 +2,9 @@ import json
 from pathlib import Path
 from time import perf_counter
 
-from .common import project_path, write_csv, write_json
+from project_runtime import project_path, write_csv, write_json
+from training import run_dir
 from .robustness import build_corruptions
-from .training import run_dir
 
 
 def load_targets(root, split, stem, width, height):
@@ -99,7 +99,7 @@ def benchmark(model, root, settings, options):
     import numpy as np
     import torch
 
-    frames = sorted((root / "images" / "test").glob("*.png"))
+    frames = sorted(path for path in (root / "images" / "test").iterdir() if path.suffix in {".png", ".jpg"})
     count = options["benchmark_images"]
     warmup = options["warmup_images"]
     if len(frames) < count + warmup or count < 100 or warmup < 1:
@@ -152,6 +152,7 @@ def baseline(config, device):
 
 
 def evaluate(config, runs, device):
+    from reporting.excel_log import refresh_excel_log
     from ultralytics import YOLO
 
     root = project_path(config["data"]["prepared"])
@@ -198,4 +199,5 @@ def evaluate(config, runs, device):
             "clean": clean, "validation_selection": selected, "test_operating_points": clean_operating_points,
             "robustness": robustness, "benchmark": speed,
         })
+        refresh_excel_log(config, name)
         print(f"Evaluated {name} seed {seed}: {directory / 'metrics.json'}")

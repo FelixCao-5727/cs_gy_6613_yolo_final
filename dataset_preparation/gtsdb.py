@@ -8,7 +8,7 @@ from tempfile import TemporaryDirectory
 from urllib.request import Request, urlopen
 from zipfile import ZipFile
 
-from .common import file_sha256, project_path, write_csv, write_json
+from project_runtime import file_sha256, project_path, write_csv, write_json
 
 CLASS_NAMES = ("prohibitory", "danger", "mandatory", "other")
 CLASS_GROUPS = (
@@ -107,14 +107,14 @@ def normalized_box(box, width, height):
     return class_id, (x1 + x2) / (2 * width), (y1 + y2) / (2 * height), (x2 - x1) / width, (y2 - y1) / height
 
 
-def write_dataset_yaml(path, root, test="images/test"):
+def write_dataset_yaml(path, root, test="images/test", names=CLASS_NAMES):
     # JSON is valid YAML and quotes paths safely on Windows.
     write_json(path, {
         "path": root.as_posix(),
         "train": "images/train",
         "val": "images/val",
         "test": test,
-        "names": list(CLASS_NAMES),
+        "names": list(names),
     })
 
 

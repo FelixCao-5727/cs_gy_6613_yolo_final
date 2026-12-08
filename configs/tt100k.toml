@@ -1,0 +1,38 @@
+[data]
+format = "tt100k"
+archive = "data/raw/tt100k/tt100k_2021.zip"
+prepared = "data/processed/tt100k"
+split_seed = 42
+
+[training]
+seeds = [42, 123, 2026]
+imgsz = 1280
+epochs = 200
+patience = 30
+batch = 2
+optimizer = "AdamW"
+lr0 = 0.001
+workers = 0
+device = "0"
+output = "runs/tt100k"
+
+[evaluation]
+ap_confidence = 0.001
+default_confidence = 0.25
+default_nms_iou = 0.7
+confidence_grid = [0.10, 0.20, 0.25, 0.35, 0.50]
+nms_iou_grid = [0.45, 0.55, 0.65, 0.70]
+match_iou = 0.5
+small_sign_pixels = 32
+corruption_seed = 6613
+corruptions = []
+warmup_images = 10
+benchmark_images = 100
+
+[experiments.E4]
+model = "weights/yolov8n.pt"
+augmentation = "enhanced"
+
+[experiments.E5]
+model = "weights/yolo11n.pt"
+augmentation = "enhanced"

@@ -4,8 +4,8 @@ from pathlib import Path
 import shutil
 from tempfile import TemporaryDirectory
 
-from .data import write_dataset_yaml
-from .common import write_json
+from project_runtime import write_json
+from dataset_preparation.gtsdb import write_dataset_yaml
 
 
 def corruption_transform(name, seed):
@@ -21,6 +21,9 @@ def corruption_transform(name, seed):
 
 
 def build_corruptions(root, names, seed):
+    if not names:
+        return
+
     import numpy as np
     from PIL import Image
 

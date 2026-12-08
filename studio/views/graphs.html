@@ -1,0 +1,90 @@
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="color-scheme" content="dark light">
+    <title>Graph viewer | Model Training Studio</title>
+    <link rel="stylesheet" href="/studio.css">
+    <script src="/studio.js" defer></script>
+    <script src="/graphs.js" defer></script>
+</head>
+<body>
+    <header class="header">
+        <div class="frame header-content">
+            <div class="header-brand">
+                <p class="project">Traffic-sign detection</p>
+                <div class="header-title">
+                    <h1>
+                        <span class="title-text">Model Training Studio</span>
+                        <img class="endfield-title" src="/endfield-title.png" width="2048" height="617" alt="FelixCao-5727’s Model Training Studio">
+                    </h1>
+                    <span class="header-version">v3.2.5-pre</span>
+                </div>
+            </div>
+            <span class="header-code" aria-hidden="true">
+                <span class="header-code-strip"></span>
+                <span class="header-code-strip"></span>
+                <span class="header-code-strip"></span>
+            </span>
+            <nav class="actions" aria-label="Studio navigation">
+                <a class="action-link" href="/">Back to Training Studio</a>
+                <button id="studio-theme" type="button">Switch to Endfield</button>
+            </nav>
+        </div>
+        <div class="telemetry">
+            <div class="telemetry-window">
+                <div class="telemetry-track">
+                    <div class="frame telemetry-content" id="gpu-telemetry">
+                        <strong class="telemetry-state">Connecting</strong>
+                        <strong id="gpu-name">GPU telemetry</strong>
+                        <span id="gpu-use">Loading…</span>
+                        <span id="gpu-memory"></span>
+                        <span id="gpu-temp"></span>
+                        <span class="telemetry-eta"></span>
+                    </div>
+                </div>
+            </div>
+            <button class="telemetry-pause" id="pause-ticker" type="button" aria-label="Pause GPU ticker" aria-pressed="false"></button>
+        </div>
+    </header>
+    <main class="frame layout graph-layout">
+        <aside class="panel graph-sidebar" aria-labelledby="graph-runs-title">
+            <h2 id="graph-runs-title">Test runs</h2>
+            <p id="graph-runs-empty" class="muted" role="status">Loading test runs…</p>
+            <div id="graph-runs" class="graph-runs"></div>
+        </aside>
+        <div class="workspace">
+            <section class="panel" aria-labelledby="graph-plot-title">
+                <h2 id="graph-plot-title">Graph viewer</h2>
+                <p id="connection" class="muted graph-connection" role="status"></p>
+                <div class="graph-field">
+                    <label for="graph-curve">Curve</label>
+                    <select id="graph-curve" autocomplete="off">
+                        <option value="">Choose a curve</option>
+                        <option value="training_loss">Training loss</option>
+                        <option value="validation_loss">Validation loss</option>
+                        <option value="map50">Validation mAP50</option>
+                        <option value="map50_95">Validation mAP50–95</option>
+                    </select>
+                </div>
+                <ul id="graph-series" class="graph-series" aria-label="Selected test runs" hidden></ul>
+                <div class="graph-plot">
+                    <canvas id="comparison-chart" role="img" aria-label="Empty comparison graph"></canvas>
+                    <p id="graph-empty" class="graph-empty" role="status">Check a test run and choose a curve to plot.</p>
+                </div>
+            </section>
+            <section class="panel" aria-labelledby="comparison-title">
+                <h2 id="comparison-title">Comparison data by epoch</h2>
+                <p id="comparison-empty" class="muted">Values appear here when a selected run has saved epoch data.</p>
+                <div id="comparison-data" class="comparison-data" role="region" aria-labelledby="comparison-title" tabindex="0" hidden>
+                    <table aria-labelledby="comparison-title">
+                        <thead></thead>
+                        <tbody></tbody>
+                    </table>
+                </div>
+            </section>
+        </div>
+    </main>
+</body>
+</html>
