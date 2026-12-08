@@ -2,7 +2,7 @@ import json
 from functools import partial
 from time import perf_counter
 
-from .common import file_sha256, project_path
+from project_runtime import file_sha256, project_path
 from .recovery import atomic_json, atomic_write, paused_checkpoint, worker_id
 
 
@@ -95,7 +95,7 @@ def train_seed(config, run, device, smoke, job_id, seeds, dataset, recovery):
     from ultralytics import YOLO
 
     from .checkpoint_training import CheckpointTrainer, TrainingPaused, save_pause_checkpoint
-    from .excel_log import refresh_excel_log
+    from reporting.excel_log import refresh_excel_log
 
     name, seed, spec = run
     options = config["training"]

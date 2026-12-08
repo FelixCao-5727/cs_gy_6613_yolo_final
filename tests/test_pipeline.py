@@ -3,10 +3,10 @@ from tempfile import TemporaryDirectory
 import unittest
 from unittest.mock import patch
 
-from traffic_signs.common import DEFAULT_CONFIG, load_config
-from traffic_signs.data import normalized_box, read_annotations, split_frames
-from traffic_signs.evaluation import load_targets, match_predictions, threshold_metrics
-from traffic_signs.training import augmentation_options, run_dir, select_runs, select_training_runs
+from project_runtime import DEFAULT_CONFIG, load_config
+from dataset_preparation.gtsdb import normalized_box, read_annotations, split_frames
+from evaluation import load_targets, match_predictions, threshold_metrics
+from training import augmentation_options, run_dir, select_runs, select_training_runs
 
 
 class DatasetTests(unittest.TestCase):

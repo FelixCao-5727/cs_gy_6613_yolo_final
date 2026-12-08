@@ -4,7 +4,7 @@ This AI course project uses GTSDB to compare training from scratch with COCO ini
 
 ## Project files
 
-Paths are relative to the repository root.
+Paths are relative to the repository root. For coding agents, start with [AGENTS.md](AGENTS.md).
 
 | File | Contents |
 | --- | --- |
@@ -16,11 +16,25 @@ Paths are relative to the repository root.
 | [`configs/experiments.toml`](configs/experiments.toml) | Dataset, training, evaluation, and experiment settings |
 | [`configs/experiments-revised-final.toml`](configs/experiments-revised-final.toml) | Final no-fog E4 and E5 runs with the original training budget |
 | [`configs/experiments-revised.toml`](configs/experiments-revised.toml) | Separate 60-epoch GTSDB pilot |
-| [`traffic_signs/`](traffic_signs/) | Collection, preparation, training, evaluation, and reporting pipeline |
-| [`YOLO final project phases and steps.xlsx`](YOLO%20final%20project%20phases%20and%20steps.xlsx) | Course project plan |
-| [`final_project_template.tex`](final_project_template.tex) | Overleaf report template |
+| [`traffic_signs.py`](traffic_signs.py), [`project_runtime.py`](project_runtime.py) | CLI entry point, shared configuration, and file helpers |
+| [`tests/`](tests/) | Pipeline and Studio regression tests |
+| [`YOLO final project phases and steps.xlsx`](docs/YOLO%20final%20project%20phases%20and%20steps.xlsx) | Course project plan |
+| [`final_project_template.tex`](docs/final_project_template.tex) | Overleaf report template |
 
 Both checkpoints are included in a Git clone and come from the [Ultralytics v8.3.0 assets release](https://github.com/ultralytics/assets/releases/tag/v8.3.0). They predict COCO classes. The traffic-sign models will come from fine-tuning.
+
+## Task routing
+
+Use the same [experiment config](configs/) for each stage. In the table, `<output>` is the config's `training.output` directory.
+
+| Task | Start here | Reads | Writes or serves |
+| --- | --- | --- | --- |
+| Download or prepare a dataset | [Dataset code](dataset_preparation/) | Dataset settings and the archive under `data/raw/` | GTSDB archive and prepared YOLO files under `data/processed/` |
+| Train or resume | [Training and recovery](training/) | Prepared `data.yaml`, model weights, and the saved pause checkpoint for resume | `<output>/train/<experiment>/seed-<seed>/` |
+| Evaluate a trained model | [Evaluation code](evaluation/) | Prepared test split and each seed's `weights/best.pt` | `<output>/evaluation/<experiment>/seed-<seed>/metrics.json` |
+| Summarize results | [Report code](reporting/summary.py) | Saved per-seed `metrics.json` files | Tables and plots under `<output>/report/` |
+| Export an Excel log | [Excel exporter](reporting/excel_log.py) | Saved training records, available evaluation metrics, and the [workbook template](reporting/assets/templates/training_log_template.xlsx) | `<output>/train/<experiment>/results.xlsx` |
+| Work on the Training Studio | [Server, pages, and assets](studio/) | Experiment config and training and evaluation files | Dashboard at `/` and graph viewer at `/graphs` |
 
 ## Set up another machine
 

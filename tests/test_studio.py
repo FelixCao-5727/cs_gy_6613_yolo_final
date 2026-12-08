@@ -6,10 +6,10 @@ import unittest
 from unittest.mock import Mock, patch
 from zipfile import ZipFile
 
-from traffic_signs.common import DEFAULT_CONFIG, load_config
-from traffic_signs.recovery import atomic_json, pause_request, paused_checkpoint
-from traffic_signs.studio import Studio, add_time_estimates, live_progress, read_history
-from traffic_signs.training import run_dir
+from project_runtime import DEFAULT_CONFIG, load_config
+from studio import Studio, add_time_estimates, live_progress, read_history
+from training import run_dir
+from training.recovery import atomic_json, pause_request, paused_checkpoint
 
 
 class StudioTests(unittest.TestCase):
@@ -64,8 +64,8 @@ class StudioTests(unittest.TestCase):
         self.assertIsNone(live_progress([line, "Starting training for 200 epochs..."]))
 
     def test_launches_selected_run_once(self):
-        with TemporaryDirectory() as directory, patch("traffic_signs.studio.find_training_workers", return_value=[]), patch(
-            "traffic_signs.studio.subprocess.Popen"
+        with TemporaryDirectory() as directory, patch("studio.server.find_training_workers", return_value=[]), patch(
+            "studio.server.subprocess.Popen"
         ) as launch:
             root = Path(directory)
             (root / "dataset.json").write_text('{"images": {"train": 480}}', encoding="utf-8")
@@ -90,13 +90,13 @@ class StudioTests(unittest.TestCase):
             config["training"]["output"] = root / "runs"
             studio = Studio(root / "custom.toml", config)
             worker = Mock()
-            with patch("traffic_signs.studio.find_training_workers", return_value=[(worker, DEFAULT_CONFIG, False)]):
+            with patch("studio.server.find_training_workers", return_value=[(worker, DEFAULT_CONFIG, False)]):
                 self.assertEqual(studio.start("E1-42")[0], HTTPStatus.CONFLICT)
                 self.assertEqual(studio.set_paused("some-other-job", True)[0], HTTPStatus.CONFLICT)
                 worker.suspend.assert_not_called()
 
     def test_pause_requests_checkpoint_and_new_studio_resumes_saved_seed(self):
-        with TemporaryDirectory() as directory, patch("traffic_signs.studio.subprocess.Popen") as launch:
+        with TemporaryDirectory() as directory, patch("studio.server.subprocess.Popen") as launch:
             root = Path(directory)
             config = load_config(DEFAULT_CONFIG)
             config["data"]["prepared"] = root
@@ -111,14 +111,14 @@ class StudioTests(unittest.TestCase):
             atomic_json(run / "worker.json", "1234:50.0")
 
             studio = Studio(config_path, config)
-            with patch("traffic_signs.studio.find_training_workers", return_value=[(worker, config_path, False)]):
+            with patch("studio.server.find_training_workers", return_value=[(worker, config_path, False)]):
                 self.assertEqual(studio.set_paused("1234:50.0", True)[0], HTTPStatus.ACCEPTED)
                 self.assertTrue(studio.snapshot(include_details=False)["job"]["pausing"])
                 self.assertEqual(pause_request(run).read_text(encoding="utf-8"), '"1234:50.0"')
                 worker.suspend.assert_not_called()
 
             paused_checkpoint(run).touch()
-            with patch("traffic_signs.studio.find_training_workers", return_value=[]):
+            with patch("studio.server.find_training_workers", return_value=[]):
                 restarted = Studio(config_path, config)
                 status = restarted.snapshot(include_details=False)
                 self.assertFalse(status["busy"])
@@ -131,7 +131,7 @@ class StudioTests(unittest.TestCase):
                 launch.assert_called_once()
 
     def test_revised_studio_lists_original_runs_from_their_own_output(self):
-        with TemporaryDirectory() as directory, patch("traffic_signs.studio.find_training_workers", return_value=[]):
+        with TemporaryDirectory() as directory, patch("studio.server.find_training_workers", return_value=[]):
             root = Path(directory)
             (root / "dataset.json").write_text('{"images": {"train": 480}}', encoding="utf-8")
             original = load_config(DEFAULT_CONFIG)
@@ -146,7 +146,7 @@ class StudioTests(unittest.TestCase):
             revised = load_config(config_path)
             revised["data"]["prepared"] = root
             revised["training"]["output"] = root / "revised"
-            with patch("traffic_signs.studio.load_config", return_value=original):
+            with patch("studio.server.load_config", return_value=original):
                 studio = Studio(config_path, revised)
 
             status = studio.snapshot(include_details=False)
@@ -179,9 +179,9 @@ class StudioTests(unittest.TestCase):
             worker.create_time.return_value = 678.0
             worker.status.return_value = "running"
             worker.cmdline.return_value = ["python", "-m", "traffic_signs", "train", "--experiment=E4"]
-            with patch("traffic_signs.studio.load_config", return_value=original):
+            with patch("studio.server.load_config", return_value=original):
                 studio = Studio(config_path, revised)
-            with patch("traffic_signs.studio.find_training_workers", return_value=[(worker, DEFAULT_CONFIG, False)]):
+            with patch("studio.server.find_training_workers", return_value=[(worker, DEFAULT_CONFIG, False)]):
                 status = studio.snapshot(include_details=False)
                 self.assertEqual(status["active"], "E4-42")
                 self.assertEqual(studio.stop("stale-job")[0], HTTPStatus.CONFLICT)
@@ -216,9 +216,9 @@ class StudioTests(unittest.TestCase):
             worker.create_time.return_value = 678.0
             worker.status.return_value = "running"
             worker.cmdline.return_value = ["python", "-m", "traffic_signs", "train", "--experiment", "E4-revised"]
-            with patch("traffic_signs.studio.load_config", side_effect=configs.__getitem__):
+            with patch("studio.server.load_config", side_effect=configs.__getitem__):
                 studio = Studio(final_path, configs[final_path])
-            with patch("traffic_signs.studio.find_training_workers", return_value=[(worker, pilot_path, False)]), patch.object(
+            with patch("studio.server.find_training_workers", return_value=[(worker, pilot_path, False)]), patch.object(
                 studio, "gpu_status", return_value=None
             ):
                 status = studio.snapshot()
