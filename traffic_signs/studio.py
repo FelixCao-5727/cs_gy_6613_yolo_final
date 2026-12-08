@@ -12,6 +12,7 @@ import subprocess
 import sys
 from threading import Lock
 import time
+from zipfile import BadZipFile, ZipFile
 
 import psutil
 
@@ -193,29 +194,52 @@ class Studio:
         self.config = config
         self.root = project_path(config["data"]["prepared"])
         self.output = project_path(config["training"]["output"])
-        self.plans = [(config, select_runs(config, None, None), False)]
+        self.plans = {}
         reference = config.get("studio", {})
         if reference.get("reference_experiments"):
-            original = load_config(project_path(reference["reference_config"]))
+            original_path = project_path(reference["reference_config"])
+            original = load_config(original_path)
             original_runs = select_runs(original, reference["reference_experiments"], None)
-            self.plans.insert(0, (original, original_runs, True))
+            self.plans[original_path] = (original, original_runs)
+        self.pilot_config_path = None
+        if reference.get("pilot_config"):
+            self.pilot_config_path = project_path(reference["pilot_config"])
+            pilot = load_config(self.pilot_config_path)
+            self.plans[self.pilot_config_path] = (pilot, select_runs(pilot, None, None))
+        self.plans[self.config_path] = (config, select_runs(config, None, None))
         self.lock = Lock()
         self.process = None
+        self.stopped_at = 0.0
         self.gpu = None
         self.gpu_checked = 0.0
+
+    def experiment_label(self, config_path, name):
+        return f"{name} (pilot)" if name and config_path == self.pilot_config_path else name
 
     def training_job(self, workers):
         if len(workers) != 1:
             return None, None
         worker, config_path, smoke = workers[0]
-        if config_path != self.config_path or smoke:
+        if config_path not in self.plans or smoke:
             return None, None
         try:
             if not worker.is_running():
                 return None, None
+            arguments = worker.cmdline()
+            experiment = next((
+                argument.removeprefix("--experiment=") if argument.startswith("--experiment=") else value
+                for argument, value in zip(arguments, [*arguments[1:], ""])
+                if argument == "--experiment" or argument.startswith("--experiment=")
+            ), None)
+            if experiment and not any(name == experiment for name, _, _ in self.plans[config_path][1]):
+                return None, None
             return worker, {
                 "id": f"{worker.pid}:{worker.create_time()}",
                 "paused": worker.status() == psutil.STATUS_STOPPED,
+                "config": str(config_path),
+                "experiment": experiment,
+                "experiment_label": self.experiment_label(config_path, experiment),
+                "controllable": config_path != self.pilot_config_path,
             }
         except psutil.Error:
             return None, None
@@ -242,19 +266,23 @@ class Studio:
         return self.gpu
 
     def snapshot(self, include_details=True):
-        logs = [self.output / "full-training.log", self.output / "studio-training.log"]
+        workers = find_training_workers()
+        _, job = self.training_job(workers)
+        active_config = Path(job["config"]) if job else self.config_path
+        active_output = project_path(self.plans[active_config][0]["training"]["output"])
+        logs = [active_output / "full-training.log", active_output / "studio-training.log"]
         log_path = max(logs, key=modified_at)
         log_time = modified_at(log_path)
         managed = self.process is not None and self.process.poll() is None
-        recent = bool(log_time) and time.time() - log_time < LIVE_LOG_SECONDS
-        workers = find_training_workers()
-        _, job = self.training_job(workers)
-        local_busy = bool(job or managed or recent)
-        busy = bool(workers or local_busy)
+        recent = log_time > self.stopped_at and time.time() - log_time < LIVE_LOG_SECONDS
+        busy = bool(workers or managed or recent)
         dataset = read_json(self.root / "dataset.json")
         runs = []
         unfinished = []
-        for config, plan, reference in self.plans:
+        active_candidates = []
+        for config_path, (config, plan) in self.plans.items():
+            reference = config_path != self.config_path
+            pilot = config_path == self.pilot_config_path
             training = config["training"]
             output = project_path(training["output"])
             for name, seed, spec in plan:
@@ -263,19 +291,25 @@ class Studio:
                 record = read_json(directory / "run.json")
                 complete = bool(record) and (directory / "weights" / "best.pt").is_file()
                 state = "complete" if complete else "incomplete" if directory.is_dir() else "pending"
-                row = dict(id=f"{name}-{seed}", experiment=name, seed=seed, model=spec["model"],
-                           augmentation=spec["augmentation"], state=state, reference=reference,
+                label = self.experiment_label(config_path, name)
+                row = dict(id=f"{label}-{seed}", experiment=label, seed=seed, model=spec["model"],
+                           augmentation=spec["augmentation"], state=state, reference=reference, pilot=pilot,
                            epochs=training["epochs"], size=spec.get("imgsz", training["imgsz"]),
                            batch=training["batch"], optimizer=training["optimizer"], lr=training["lr0"])
-                if state == "incomplete" and not reference:
-                    unfinished.append((max(modified_at(directory), modified_at(history_path)), row))
+                if state == "incomplete":
+                    if not reference:
+                        unfinished.append(row)
+                    if config_path == active_config and (not job or job["experiment"] in {None, name}):
+                        active_candidates.append((max(modified_at(directory), modified_at(history_path)), row))
                 if include_details:
                     row["history"] = read_history(history_path)
                     evaluation = output / "evaluation" / name / f"seed-{seed}" / "metrics.json"
                     row["benchmark"] = read_json(evaluation)
                 runs.append(row)
 
-        active = max(unfinished, key=lambda item: item[0], default=(0, None))[1] if local_busy else None
+        active = None
+        if job or managed or (recent and not workers):
+            active = max(active_candidates, key=lambda item: item[0], default=(0, None))[1]
         lines = read_log(log_path) if include_details else []
         if active is not None:
             active["state"] = "paused" if job and job["paused"] else "active"
@@ -283,7 +317,9 @@ class Studio:
         if include_details:
             add_time_estimates(runs)
 
-        if job and job["paused"]:
+        if job and active_config == self.pilot_config_path:
+            start_block = "The pilot is using the GPU. Manage it from the pilot Training Studio on port 8768."
+        elif job and job["paused"]:
             start_block = "Training is paused. Resume the current job to continue."
         elif workers and not job and not managed:
             start_block = "Another training job is using this repository."
@@ -298,7 +334,7 @@ class Studio:
 
         return dict(dataset=dataset, runs=runs, start_block=start_block,
                     busy=busy, job=job, active=active["id"] if active else None,
-                    log=lines[-70:], log_name=log_path.name,
+                    log=lines[-70:], log_name=f"Pilot · {log_path.name}" if active_config == self.pilot_config_path else log_path.name,
                     gpu=self.gpu_status() if include_details else None)
 
     def start(self, run_id):
@@ -307,6 +343,8 @@ class Studio:
             run = next((row for row in status["runs"] if row["id"] == run_id), None)
             if not run:
                 return HTTPStatus.BAD_REQUEST, "Select a run from the configured training plan."
+            if run["pilot"]:
+                return HTTPStatus.CONFLICT, "Start this experiment from the pilot Training Studio on port 8768."
             if run["reference"]:
                 return HTTPStatus.CONFLICT, "Start this experiment from the original Training Studio."
             if status["start_block"]:
@@ -329,6 +367,8 @@ class Studio:
             worker, job = self.training_job(find_training_workers())
             if job is None or job["id"] != job_id:
                 return HTTPStatus.CONFLICT, "The active training job changed. Check the current status."
+            if not job["controllable"]:
+                return HTTPStatus.CONFLICT, "Manage this job from the pilot Training Studio on port 8768."
             try:
                 if paused and not job["paused"]:
                     worker.suspend()
@@ -340,6 +380,49 @@ class Studio:
                 return HTTPStatus.FORBIDDEN, "The training process could not be controlled."
             message = "Training paused. The process is still in memory." if paused else "Training resumed."
             return HTTPStatus.OK, message
+
+    def stop(self, job_id):
+        with self.lock:
+            worker, job = self.training_job(find_training_workers())
+            if job is None or job["id"] != job_id:
+                return HTTPStatus.CONFLICT, "The active training job changed. Check the current status."
+            if not job["controllable"]:
+                return HTTPStatus.CONFLICT, "Manage this job from the pilot Training Studio on port 8768."
+            stopped = False
+            suspended_here = False
+            try:
+                if not job["paused"]:
+                    worker.suspend()
+                    suspended_here = True
+                status = self.snapshot(include_details=False)
+                if not status["job"] or status["job"]["id"] != job_id:
+                    return HTTPStatus.CONFLICT, "The active training job changed. Check the current status."
+                active = next((row for row in status["runs"] if row["id"] == status["active"]), None)
+                if active:
+                    config = self.plans[Path(job["config"])][0]
+                    weights = run_dir(config, active["experiment"], active["seed"]) / "weights"
+                    # Ultralytics writes checkpoints in place. Check for a partial ZIP while the worker is frozen.
+                    for path in (weights / "last.pt", weights / "best.pt"):
+                        if path.is_file():
+                            with ZipFile(path) as checkpoint:
+                                if checkpoint.testzip() is not None:
+                                    raise BadZipFile
+                worker.kill()
+                stopped = True
+                self.stopped_at = time.time()
+            except (BadZipFile, OSError):
+                return HTTPStatus.CONFLICT, "A checkpoint write is incomplete. Let training run briefly, then retry."
+            except psutil.NoSuchProcess:
+                return HTTPStatus.CONFLICT, "The training process exited."
+            except psutil.Error:
+                return HTTPStatus.FORBIDDEN, "The training process could not be stopped."
+            finally:
+                if suspended_here and not stopped:
+                    try:
+                        worker.resume()
+                    except psutil.Error:
+                        pass
+            return HTTPStatus.ACCEPTED, "Stop requested. Saved checkpoints remain available."
 
 
 def serve(config_path, config, port):
@@ -378,7 +461,7 @@ def serve(config_path, config, port):
             if self.headers.get("Host") != host or self.headers.get("Origin") != f"http://{host}":
                 self.send_error(HTTPStatus.FORBIDDEN)
                 return
-            if self.path not in {"/api/start", "/api/pause", "/api/resume"}:
+            if self.path not in {"/api/start", "/api/pause", "/api/resume", "/api/stop"}:
                 self.send_error(HTTPStatus.NOT_FOUND)
                 return
             try:
@@ -395,6 +478,8 @@ def serve(config_path, config, port):
             try:
                 if self.path == "/api/start":
                     code, message = studio.start(target)
+                elif self.path == "/api/stop":
+                    code, message = studio.stop(target)
                 else:
                     code, message = studio.set_paused(target, self.path == "/api/pause")
             except OSError as error:

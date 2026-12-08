@@ -78,13 +78,26 @@ function estimatedTime(seconds) {
     return seconds == null ? "—" : "≈ " + duration(seconds) + " left";
 }
 
-function choices(id, values, selected) {
+function choices(id, values, selected, labelFor = (value) => value) {
     const select = element(id);
     if (Array.from(select.options, (option) => option.value).join(",") !== values.join(",")) {
-        select.replaceChildren(...values.map((value) => new Option(value, value)));
+        select.replaceChildren(...values.map((value) => new Option(labelFor(value), value)));
+    } else {
+        for (const option of select.options) {
+            const label = labelFor(option.value);
+            if (option.text !== label) option.text = label;
+        }
     }
     select.value = selected;
     select.disabled = values.length === 0;
+}
+
+function experimentLabel(name, runs, activeExperiment) {
+    const seeds = runs.filter((run) => run.experiment === name);
+    if (name === activeExperiment || seeds.some((run) => run.state === "active" || run.state === "paused")) {
+        return name + " · In progress";
+    }
+    return name + (seeds.some((run) => run.state !== "pending") ? " · Ran" : " · Not run");
 }
 
 function renderStatus(label, active = false, paused = false) {
@@ -104,7 +117,8 @@ function render() {
     shownRun = selected.id;
     const experimentRuns = runs.filter((run) => run.experiment === selected.experiment);
     const seeds = experimentRuns.map((run) => String(run.seed));
-    choices("experiment", [...new Set(runs.map((run) => run.experiment))], selected.experiment);
+    choices("experiment", [...new Set(runs.map((run) => run.experiment))], selected.experiment,
+        (name) => experimentLabel(name, runs, snapshot.job?.experiment_label ?? snapshot.job?.experiment));
     choices("seed", seeds, String(selected.seed));
     element("follow").disabled = !snapshot.active || (followActive && snapshot.active === shownRun);
     const paused = Boolean(snapshot.job?.paused);
@@ -112,9 +126,12 @@ function render() {
     renderStatus(label, Boolean(snapshot.active && !paused), paused);
     const pendingSeeds = experimentRuns.some((run) => run.state === "pending");
     element("start").disabled = starting || selected.reference || Boolean(snapshot.start_block) || !pendingSeeds;
-    element("pause").disabled = controlling || !snapshot.job || paused;
-    element("resume").disabled = controlling || !paused;
-    const startNote = selected.reference ? "Start this experiment from the original Training Studio." : snapshot.start_block;
+    const canControl = snapshot.job && snapshot.job.controllable !== false;
+    element("pause").disabled = controlling || !canControl || paused;
+    element("resume").disabled = controlling || !canControl || !paused;
+    element("stop").disabled = controlling || !canControl;
+    const startNote = selected.pilot ? "Manage this experiment from the pilot Training Studio on port 8768." :
+        selected.reference ? "Start this experiment from the original Training Studio." : snapshot.start_block;
     text("start-note", startNote ?? (pendingSeeds ? "Training stops after the configured seeds finish." : "Select an experiment with pending seeds."));
 
     const gpu = snapshot.gpu;
@@ -279,7 +296,7 @@ async function refresh() {
         await fetchStatus();
     } catch {
         renderStatus("Disconnected");
-        for (const action of ["start", "pause", "resume"]) element(action).disabled = true;
+        for (const action of ["start", "pause", "resume", "stop"]) element(action).disabled = true;
         text("connection", "Connection lost. Showing the last update while reconnecting.");
     } finally {
         window.setTimeout(refresh, 4000);
@@ -331,28 +348,32 @@ element("start").addEventListener("click", async () => {
 });
 
 async function controlTraining(action) {
+    const job = snapshot?.job;
+    if (!job || job.controllable === false || controlling) return;
+    if (action === "stop") {
+        const experiment = job.experiment ? " " + job.experiment : " the current experiment";
+        if (!window.confirm("Stop" + experiment + "? The current epoch may be lost. Saved checkpoints remain available.")) return;
+    }
     controlling = true;
     render();
-    const job = snapshot.job.id;
     try {
         const response = await fetch("/api/" + action, {
             method: "POST",
             headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ job }),
+            body: JSON.stringify({ job: job.id }),
         });
         const result = await response.json();
         await fetchStatus();
-        if (!response.ok) text("connection", result.message);
+        if (!response.ok || action === "stop") text("connection", result.message);
     } catch {
         text("connection", "Could not update training. Check the current job status.");
     } finally {
         controlling = false;
-        element("pause").disabled = !snapshot.job || snapshot.job.paused;
-        element("resume").disabled = !snapshot.job?.paused;
+        render();
     }
 }
 
-for (const action of ["pause", "resume"]) {
+for (const action of ["pause", "resume", "stop"]) {
     element(action).addEventListener("click", () => controlTraining(action));
 }
 
