@@ -80,6 +80,16 @@ class ProtocolTests(unittest.TestCase):
             [repr(transform) for transform in original_transforms[:-1]],
         )
 
+    def test_final_no_fog_runs_use_original_budget_in_separate_output(self):
+        original = load_config(DEFAULT_CONFIG)
+        pilot = load_config(DEFAULT_CONFIG.with_name("experiments-revised.toml"))
+        final = load_config(DEFAULT_CONFIG.with_name("experiments-revised-final.toml"))
+        self.assertEqual(final["data"], original["data"])
+        self.assertEqual(final["evaluation"], original["evaluation"])
+        self.assertEqual(final["training"], {**original["training"], "output": "runs/gtsdb-revised-final"})
+        self.assertEqual(final["experiments"], {name: pilot["experiments"][name] for name in ("E4-revised", "E5-revised")})
+        self.assertEqual(len(select_runs(final, None, None)), 6)
+
     def test_class_aware_matching_deduplicates_with_confidence_order(self):
         targets = [(0, (0, 0, 16, 16)), (1, (40, 40, 80, 80))]
         predictions = [

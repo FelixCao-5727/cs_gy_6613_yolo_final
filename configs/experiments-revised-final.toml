@@ -1,0 +1,45 @@
+[data]
+url = "https://sid.erda.dk/public/archives/ff17dc924eba88d5d01a807357d6614c/FullIJCNN2013.zip"
+archive = "data/raw/gtsdb/FullIJCNN2013.zip"
+sha256 = "45faf2894b9fc455d14ecaa7942e976992b55ca54ee7184a2fbaf2cfef9e4c7b"
+prepared = "data/processed/gtsdb"
+split_seed = 42
+validation_images = 120
+
+[studio]
+reference_config = "configs/experiments.toml"
+reference_experiments = ["E1", "E2", "E3", "E4", "E5"]
+pilot_config = "configs/experiments-revised.toml"
+
+[training]
+seeds = [42, 123, 2026]
+imgsz = 1280
+epochs = 200
+patience = 30
+batch = 2
+optimizer = "AdamW"
+lr0 = 0.001
+workers = 0
+device = "0"
+output = "runs/gtsdb-revised-final"
+
+[evaluation]
+ap_confidence = 0.001
+default_confidence = 0.25
+default_nms_iou = 0.7
+confidence_grid = [0.10, 0.20, 0.25, 0.35, 0.50]
+nms_iou_grid = [0.45, 0.55, 0.65, 0.70]
+match_iou = 0.5
+small_sign_pixels = 32
+corruption_seed = 6613
+corruptions = ["brightness", "blur", "fog", "rain"]
+warmup_images = 10
+benchmark_images = 100
+
+[experiments.E4-revised]
+model = "weights/yolov8n.pt"
+augmentation = "enhanced-no-fog"
+
+[experiments.E5-revised]
+model = "weights/yolo11n.pt"
+augmentation = "enhanced-no-fog"

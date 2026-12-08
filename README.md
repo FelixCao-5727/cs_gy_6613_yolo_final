@@ -14,7 +14,8 @@ Paths are relative to the repository root.
 | [`scripts/check_runtime.py`](scripts/check_runtime.py) | GPU inference smoke test for both checkpoints |
 | [`scripts/download_weights.ps1`](scripts/download_weights.ps1) | Retrieves missing checkpoints from the official release |
 | [`configs/experiments.toml`](configs/experiments.toml) | Dataset, training, evaluation, and experiment settings |
-| [`configs/experiments-revised.toml`](configs/experiments-revised.toml) | Shorter GTSDB runs, with original run history available in the revised Studio |
+| [`configs/experiments-revised-final.toml`](configs/experiments-revised-final.toml) | Final no-fog E4 and E5 runs with the original training budget |
+| [`configs/experiments-revised.toml`](configs/experiments-revised.toml) | Separate 60-epoch GTSDB pilot |
 | [`traffic_signs/`](traffic_signs/) | Collection, preparation, training, evaluation, and reporting pipeline |
 | [`YOLO final project phases and steps.xlsx`](YOLO%20final%20project%20phases%20and%20steps.xlsx) | Course project plan |
 | [`final_project_template.tex`](final_project_template.tex) | Overleaf report template |
@@ -42,17 +43,17 @@ From the repository root, start the original Studio for E1–E5. Keep the PowerS
 uv run --locked python -m traffic_signs studio
 ```
 
-Open the [original Training Studio](http://127.0.0.1:8765). For revised runs, start a separate Studio in another terminal.
+Open the [original Training Studio](http://127.0.0.1:8765). For the final no-fog runs, start a separate Studio in another terminal.
 
 ```powershell
-uv run --locked python -m traffic_signs --config configs/experiments-revised.toml studio --port 8768
+uv run --locked python -m traffic_signs --config configs/experiments-revised-final.toml studio --port 8769
 ```
 
-The [revised Training Studio](http://127.0.0.1:8768) can train E3-revised, E4-revised, and E5-revised. Select original E1–E5 there to view their saved histories and benchmarks. Use the original Studio to start those experiments.
+The [final revised Training Studio](http://127.0.0.1:8769) can train E4-revised and E5-revised. It also shows original E1–E5 results and follows a running pilot under a **(pilot)** label. Use the [pilot Studio](http://127.0.0.1:8768) to control that job. Start it with `--config configs/experiments-revised.toml studio --port 8768` if needed.
 
-1. On a fresh clone, [download and prepare GTSDB](#run-the-experiment-pipeline) before starting training. Select an **Experiment** and **Seed** to view its configuration.
+1. On a fresh clone, [download and prepare GTSDB](#run-the-experiment-pipeline) before starting training. Select an **Experiment** and **Seed** to view its configuration. The experiment picker shows **Not run** for an experiment with no recorded attempt, **In progress** while training is running or paused, and **Ran** for a previous attempt. Check the seed details to see which runs finished.
 2. Click **Start selected experiment**. The job runs the configured seeds and stops when that experiment finishes. The start control becomes available once any active training job finishes.
-3. Use **Pause** and **Resume** to suspend or continue the current process. A paused job keeps its GPU memory allocated. If the process exits, recovery starts from the latest saved checkpoint.
+3. Use **Pause** and **Resume** to suspend or continue the current process. A paused job keeps its GPU memory allocated. Use **Stop training** to end the job and free GPU memory. Stopping keeps saved checkpoints and can lose the current epoch. The revised Studio can control running original GTSDB jobs as well.
 4. Inspect loss, validation mAP, and time estimates by seed. Use **Follow active run** to switch back to the running seed. Studio-launched jobs write `studio-training.log` under `training.output`.
 5. After training, [run the evaluation stage](#check-evaluation-data-and-model-performance) with the same config. The dashboard shows the held-out test benchmark once `metrics.json` is saved.
 
@@ -125,32 +126,34 @@ uv run --locked python -m traffic_signs evaluate --experiment E3-640
 uv run --locked python -m traffic_signs report --experiment E3 --experiment E3-640
 ```
 
-### Revised GTSDB experiments
+### Final no-fog GTSDB experiments
 
-The revised configuration uses the same GTSDB split, 1280 px inputs, and seeds 42, 123, and 2026. Each run has a 60-epoch cap and 15-epoch early-stopping patience. Outputs go to `runs/gtsdb-revised/`.
+The final configuration uses the original GTSDB split, 1280 px inputs, seeds 42, 123, and 2026, a 200-epoch cap, and 30-epoch early-stopping patience. Training uses FP32 with `workers=0`. Outputs go to `runs/gtsdb-revised-final/`.
 
 | Run | COCO initialization | Augmentation |
 | --- | --- | --- |
-| `E3-revised` | YOLOv8n | Standard, matched control for the shorter budget |
 | `E4-revised` | YOLOv8n | Enhanced brightness, contrast, blur, and geometry |
 | `E5-revised` | YOLO11n | Same enhanced recipe as `E4-revised` |
 
-Compare `E3-revised` with `E4-revised` for augmentation and `E4-revised` with `E5-revised` for architecture. Fog and rain are held out of training and included in test evaluation. Keep the original E1 and E2 runs for the transfer-learning comparison.
+Compare original E3 with final `E4-revised` for augmentation and final `E4-revised` with final `E5-revised` for architecture. Use matched seeds and the same evaluation settings. Fog and rain are held out from fine-tuning and included in test evaluation. Use original E1 and E2 for the transfer-learning comparison.
+
+The pilot configuration, `configs/experiments-revised.toml`, uses a 60-epoch cap and patience 15, with outputs under `runs/gtsdb-revised/`. Use the pilot to confirm training speed after removing fog, check that losses and validation mAP improve, and estimate the full run time from recent seconds per epoch. A validation curve that is still rising at the pilot cap supports keeping the longer budget.
+
+Start the final runs in the Studio on port 8769 once the pilot releases the GPU. Select **E4-revised**, start the experiment, and repeat for **E5-revised** when it finishes. Both final experiments start from their COCO checkpoints and write to the final output directory. Compare the three final seeds using the same evaluation protocol.
 
 From the repository root, check the plan and run each experiment separately. Prepare GTSDB with the default config first if needed. The optional smoke command runs one epoch on a subset and stores its output under `smoke/`.
 
 ```powershell
-$revised = 'configs/experiments-revised.toml'
+$revised = 'configs/experiments-revised-final.toml'
 uv run --locked python -m traffic_signs --config $revised plan
 uv run --locked python -m traffic_signs --config $revised train --experiment E4-revised --seed 42 --smoke
-uv run --locked python -m traffic_signs --config $revised train --experiment E3-revised
 uv run --locked python -m traffic_signs --config $revised train --experiment E4-revised
 uv run --locked python -m traffic_signs --config $revised train --experiment E5-revised
 uv run --locked python -m traffic_signs --config $revised evaluate
 uv run --locked python -m traffic_signs --config $revised report
 ```
 
-The report writes per-seed metrics, summary statistics, and matched mAP differences to `runs/gtsdb-revised/report/`. The `results.xlsx` workbook in each experiment's training folder contains epoch timing and test benchmarks.
+The report writes per-seed metrics, summary statistics, and matched E4/E5 mAP differences to `runs/gtsdb-revised-final/report/`. The `results.xlsx` workbook in each experiment's training folder contains epoch timing and test benchmarks.
 
 ### Experiment 1 results
 

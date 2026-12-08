@@ -4,6 +4,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
 from unittest.mock import Mock, patch
+from zipfile import ZipFile
 
 from traffic_signs.common import DEFAULT_CONFIG, load_config
 from traffic_signs.studio import Studio, add_time_estimates, live_progress, read_history
@@ -124,3 +125,74 @@ class StudioTests(unittest.TestCase):
             self.assertEqual(runs["E4-revised-42"]["epochs"], 60)
             self.assertIsNone(status["start_block"])
             self.assertEqual(studio.start("E2-42")[0], HTTPStatus.CONFLICT)
+
+    def test_revised_studio_can_stop_original_e4_between_checkpoint_writes(self):
+        with TemporaryDirectory() as directory:
+            root = Path(directory)
+            original = load_config(DEFAULT_CONFIG)
+            original["training"]["output"] = root / "original"
+            weights = run_dir(original, "E4", 42) / "weights"
+            weights.mkdir(parents=True)
+            checkpoint = weights / "last.pt"
+            checkpoint.write_bytes(b"partial checkpoint")
+            config_path = DEFAULT_CONFIG.with_name("experiments-revised.toml")
+            revised = load_config(config_path)
+            revised["training"]["output"] = root / "revised"
+            worker = Mock(pid=2345)
+            worker.is_running.return_value = True
+            worker.create_time.return_value = 678.0
+            worker.status.return_value = "running"
+            worker.cmdline.return_value = ["python", "-m", "traffic_signs", "train", "--experiment=E4"]
+            with patch("traffic_signs.studio.load_config", return_value=original):
+                studio = Studio(config_path, revised)
+            with patch("traffic_signs.studio.find_training_workers", return_value=[(worker, DEFAULT_CONFIG, False)]):
+                status = studio.snapshot(include_details=False)
+                self.assertEqual(status["active"], "E4-42")
+                self.assertEqual(studio.stop("stale-job")[0], HTTPStatus.CONFLICT)
+                worker.suspend.assert_not_called()
+
+                job_id = status["job"]["id"]
+                self.assertEqual(studio.stop(job_id)[0], HTTPStatus.CONFLICT)
+                worker.resume.assert_called_once()
+                worker.kill.assert_not_called()
+
+                with ZipFile(checkpoint, "w") as archive:
+                    archive.writestr("checkpoint/data.pkl", b"fixture")
+                self.assertEqual(studio.stop(job_id)[0], HTTPStatus.ACCEPTED)
+                worker.kill.assert_called_once()
+                worker.resume.assert_called_once()
+                self.assertTrue(checkpoint.is_file())
+
+    def test_final_studio_follows_pilot_separately_from_the_final_run(self):
+        pilot_path = DEFAULT_CONFIG.with_name("experiments-revised.toml")
+        final_path = DEFAULT_CONFIG.with_name("experiments-revised-final.toml")
+        configs = {path: load_config(path) for path in (DEFAULT_CONFIG, pilot_path, final_path)}
+        with TemporaryDirectory() as directory:
+            root = Path(directory)
+            for path, config in configs.items():
+                config["training"]["output"] = root / path.stem
+            pilot = configs[pilot_path]
+            run_dir(pilot, "E4-revised", 42).mkdir(parents=True)
+            (pilot["training"]["output"] / "studio-training.log").write_text(
+                "12/60 2.26G 1 2 3 4 1280: 50% 120/240 7.5it/s\n", encoding="utf-8",
+            )
+            worker = Mock(pid=4321)
+            worker.create_time.return_value = 678.0
+            worker.status.return_value = "running"
+            worker.cmdline.return_value = ["python", "-m", "traffic_signs", "train", "--experiment", "E4-revised"]
+            with patch("traffic_signs.studio.load_config", side_effect=configs.__getitem__):
+                studio = Studio(final_path, configs[final_path])
+            with patch("traffic_signs.studio.find_training_workers", return_value=[(worker, pilot_path, False)]), patch.object(
+                studio, "gpu_status", return_value=None
+            ):
+                status = studio.snapshot()
+                runs = {row["id"]: row for row in status["runs"]}
+                active = runs[status["active"]]
+                self.assertEqual(active["experiment"], "E4-revised (pilot)")
+                self.assertEqual(active["epochs"], 60)
+                self.assertEqual(active["progress"]["batch"], 120)
+                self.assertEqual(runs["E4-revised-42"]["state"], "pending")
+                self.assertEqual(runs["E4-revised-42"]["epochs"], 200)
+                self.assertFalse(status["job"]["controllable"])
+                self.assertEqual(studio.stop(status["job"]["id"])[0], HTTPStatus.CONFLICT)
+                worker.kill.assert_not_called()
