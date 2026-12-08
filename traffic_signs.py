@@ -1,8 +1,10 @@
+"""Reproducible GTSDB detection experiments."""
+
 import argparse
 
-from .common import DEFAULT_CONFIG, configure_runtime, load_config
-from .data import download, prepare
-from .training import select_runs, select_training_runs
+from project_runtime import DEFAULT_CONFIG, configure_runtime, load_config
+from dataset_preparation.gtsdb import download, prepare
+from training import select_runs, select_training_runs
 
 
 def main():
@@ -37,7 +39,7 @@ def main():
     args = parser.parse_args()
     config = load_config(args.config)
     if args.stage == "studio":
-        from .studio import serve
+        from studio import serve
 
         serve(args.config, config, args.port)
         return
@@ -49,7 +51,7 @@ def main():
     if args.stage == "prepare":
         prepare_dataset = prepare
         if config["data"].get("format") == "tt100k":
-            from .tt100k import prepare as prepare_tt100k
+            from dataset_preparation.tt100k import prepare as prepare_tt100k
 
             prepare_dataset = prepare_tt100k
         prepare_dataset(config)
@@ -59,7 +61,7 @@ def main():
     if device != "cpu" and not device.isdecimal():
         parser.error("Device must be a single CUDA GPU index or cpu.")
     if args.stage == "baseline":
-        from .evaluation import baseline
+        from evaluation import baseline
 
         baseline(config, device)
         return
@@ -78,22 +80,22 @@ def main():
         for name, seed, spec in runs:
             print(name, f"seed={seed}", spec["model"], spec["augmentation"], f"imgsz={spec.get('imgsz', config['training']['imgsz'])}")
     elif args.stage == "train":
-        from .training import train
+        from training import train
 
         if not runs:
             print("All selected experiments are complete.")
             return
         train(config, runs, device, args.smoke, args.resume)
     elif args.stage == "evaluate":
-        from .evaluation import evaluate
+        from evaluation import evaluate
 
         evaluate(config, runs, device)
     elif args.stage == "report":
-        from .reporting import summarize
+        from reporting import summarize
 
         summarize(config, runs)
     elif args.stage == "export-excel":
-        from .excel_log import export_excel_log
+        from reporting.excel_log import export_excel_log
 
         for name in dict.fromkeys(name for name, _, _ in runs):
             path = export_excel_log(config, name, args.smoke)

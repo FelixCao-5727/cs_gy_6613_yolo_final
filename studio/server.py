@@ -16,22 +16,22 @@ from zipfile import BadZipFile, ZipFile
 
 import psutil
 
-from .common import DEFAULT_CONFIG, ROOT, load_config, project_path
-from .recovery import atomic_json, pause_request, paused_checkpoint, read_json, worker_id
-from .training import run_dir, select_runs
+from project_runtime import DEFAULT_CONFIG, ROOT, load_config, project_path
+from training import run_dir, select_runs
+from training.recovery import atomic_json, pause_request, paused_checkpoint, read_json, worker_id
 
-ASSETS = Path(__file__).with_name("studio_assets")
+STUDIO_ROOT = Path(__file__).parent
 STATIC_FILES = {
-    "/": ("index.html", "text/html; charset=utf-8"),
-    "/graphs": ("graphs.html", "text/html; charset=utf-8"),
-    "/graphs.js": ("graphs.js", "text/javascript; charset=utf-8"),
-    "/studio.css": ("studio.css", "text/css; charset=utf-8"),
-    "/studio.js": ("studio.js", "text/javascript; charset=utf-8"),
-    "/Saira.ttf": ("Saira.ttf", "font/ttf"),
-    "/endfield-chevrons.png": ("endfield-chevrons.png", "image/png"),
-    "/endfield-header-background.png": ("endfield-header-background.png", "image/png"),
-    "/endfield-title.png": ("endfield-title.png", "image/png"),
-    "/topographic-background.png": ("topographic-background.png", "image/png"),
+    "/": ("views/index.html", "text/html; charset=utf-8"),
+    "/graphs": ("views/graphs.html", "text/html; charset=utf-8"),
+    "/graphs.js": ("static/scripts/graphs.js", "text/javascript; charset=utf-8"),
+    "/studio.css": ("static/styles/studio.css", "text/css; charset=utf-8"),
+    "/studio.js": ("static/scripts/studio.js", "text/javascript; charset=utf-8"),
+    "/Saira.ttf": ("static/fonts/Saira.ttf", "font/ttf"),
+    "/endfield-chevrons.png": ("static/images/endfield-chevrons.png", "image/png"),
+    "/endfield-header-background.png": ("static/images/endfield-header-background.png", "image/png"),
+    "/endfield-title.png": ("static/images/endfield-title.png", "image/png"),
+    "/topographic-background.png": ("static/images/topographic-background.png", "image/png"),
 }
 ANSI = re.compile(r"\x1b\[[0-?]*[ -/]*[@-~]")
 PROGRESS = re.compile(r"^\s*(\d+)/(\d+)\s+\S+G\s+.*?\s(\d+)/(\d+)\s+([\d.]+)it/s")
@@ -505,7 +505,7 @@ def serve(config_path, config, port):
                 self.json_response(HTTPStatus.OK, status)
             elif self.path in STATIC_FILES:
                 filename, content_type = STATIC_FILES[self.path]
-                self.respond(HTTPStatus.OK, (ASSETS / filename).read_bytes(), content_type)
+                self.respond(HTTPStatus.OK, (STUDIO_ROOT / filename).read_bytes(), content_type)
             else:
                 self.send_error(HTTPStatus.NOT_FOUND)
 

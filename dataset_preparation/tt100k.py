@@ -8,8 +8,8 @@ from zipfile import ZipFile
 
 from PIL import Image
 
-from .common import file_sha256, project_path, write_csv, write_json
-from .data import normalized_box, write_dataset_yaml
+from project_runtime import file_sha256, project_path, write_csv, write_json
+from .gtsdb import normalized_box, write_dataset_yaml
 
 
 def prepare(config):

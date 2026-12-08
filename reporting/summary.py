@@ -2,8 +2,8 @@ import csv
 import json
 from statistics import mean, stdev
 
-from .common import project_path, write_csv
-from .training import run_dir, select_runs
+from project_runtime import project_path, write_csv
+from training import run_dir, select_runs
 
 
 PAIRED_COMPARISONS = (

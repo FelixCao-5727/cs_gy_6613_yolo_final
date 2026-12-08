@@ -10,10 +10,10 @@ from zipfile import ZIP_DEFLATED, ZipFile
 
 from filelock import FileLock, Timeout
 
-from .common import project_path
-from .training import run_dir
+from project_runtime import project_path
+from training import run_dir
 
-TEMPLATE = Path(__file__).with_name("training_log_template.xlsx")
+TEMPLATE = Path(__file__).parent / "assets" / "templates" / "training_log_template.xlsx"
 SHEET_NS = "http://schemas.openxmlformats.org/spreadsheetml/2006/main"
 NS = f"{{{SHEET_NS}}}"
 ET.register_namespace("x", SHEET_NS)

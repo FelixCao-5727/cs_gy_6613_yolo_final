@@ -2,9 +2,9 @@ import json
 from pathlib import Path
 from time import perf_counter
 
-from .common import project_path, write_csv, write_json
+from project_runtime import project_path, write_csv, write_json
+from training import run_dir
 from .robustness import build_corruptions
-from .training import run_dir
 
 
 def load_targets(root, split, stem, width, height):
@@ -152,7 +152,7 @@ def baseline(config, device):
 
 
 def evaluate(config, runs, device):
-    from .excel_log import refresh_excel_log
+    from reporting.excel_log import refresh_excel_log
     from ultralytics import YOLO
 
     root = project_path(config["data"]["prepared"])

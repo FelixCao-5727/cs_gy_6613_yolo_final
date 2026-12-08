@@ -8,7 +8,7 @@ from tempfile import TemporaryDirectory
 from urllib.request import Request, urlopen
 from zipfile import ZipFile
 
-from .common import file_sha256, project_path, write_csv, write_json
+from project_runtime import file_sha256, project_path, write_csv, write_json
 
 CLASS_NAMES = ("prohibitory", "danger", "mandatory", "other")
 CLASS_GROUPS = (
