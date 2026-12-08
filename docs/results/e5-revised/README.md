@@ -1,4 +1,4 @@
-# E5-revised results
+# E5-revised results (RTX 5070 Laptop GPU benchmark)
 
 These are the final `E5-revised` runs for seeds 42, 123, and 2026, not the separate 60-epoch pilot configured in `configs/experiments-revised.toml`. Training used `configs/experiments-revised-final.toml`: a 200-epoch cap, 30-epoch early-stopping patience, 1280 px inputs, COCO-pretrained YOLO11n, and the enhanced no-fog augmentation recipe. The runs used the original GTSDB split of 480 training, 120 validation, and 300 test images. All three seeds stopped early and were evaluated on the same 300-image test split. Fog and rain were excluded from fine-tuning and included in robustness evaluation.
 
