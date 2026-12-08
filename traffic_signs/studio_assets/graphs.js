@@ -41,13 +41,13 @@ function renderGraph() {
     const selected = [...selectedRuns].map((id) => runs.get(id)).filter(Boolean);
     const metric = curveSelect.value;
     const isPercentage = metric.startsWith("map");
-    const theme = getComputedStyle(document.documentElement);
-    const colors = theme.getPropertyValue("--comparison-colors").trim().split(/\s+/);
-    const isEndfield = document.documentElement.dataset.theme === "endfield";
-    const series = selected.map((run, index) => {
-        const colorIndex = index % colors.length;
-        const dashIndex = Math.floor(index / colors.length) + (isEndfield ? colorIndex : 0);
-        return chartSeries(run.history, metric, colors[colorIndex], curveDashes[dashIndex % curveDashes.length]);
+    const tone = getComputedStyle(document.documentElement).getPropertyValue("--comparison-tone").trim();
+    const series = selected.map((run) => {
+        const index = graphRuns.indexOf(run);
+        // Space adjacent runs around the color wheel and keep their styles when selections change.
+        const hue = (255 + index * 137.508) % 360;
+        const color = `hsl(${hue} ${tone})`;
+        return chartSeries(run.history, metric, color, curveDashes[index % curveDashes.length]);
     });
 
     const hasData = series.some((line) => line.points.length > 0);

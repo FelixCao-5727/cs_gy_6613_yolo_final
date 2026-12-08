@@ -10,7 +10,7 @@
     --indigo: #a4aaff;
     --rose: #f394b3;
     --green: #6fdbb0;
-    --comparison-colors: #a4aaff #6fdbb0 #f394b3 #efc479 #80ccff #dcb5ff;
+    --comparison-tone: 82% 69%;
 }
 
 * { box-sizing: border-box; }
@@ -144,7 +144,7 @@ pre { margin: 12px 0 0; padding: 12px; height: 164px; overflow: auto; background
     --indigo: #252524;
     --rose: #686863;
     --green: #686863;
-    --comparison-colors: #161616 #53534d #66665c #4a555c #675841 #4e414d;
+    --comparison-tone: 77% 32%;
     --signal: #fffa00;
     --chip: #e4e4e0;
     --cut: 7px;
