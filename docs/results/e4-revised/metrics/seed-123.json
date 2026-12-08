@@ -1,0 +1,110 @@
+{
+  "experiment": "E4-revised",
+  "seed": 123,
+  "imgsz": 1280,
+  "evaluation": {
+    "ap_confidence": 0.001,
+    "default_confidence": 0.25,
+    "default_nms_iou": 0.7,
+    "confidence_grid": [
+      0.1,
+      0.2,
+      0.25,
+      0.35,
+      0.5
+    ],
+    "nms_iou_grid": [
+      0.45,
+      0.55,
+      0.65,
+      0.7
+    ],
+    "match_iou": 0.5,
+    "small_sign_pixels": 32,
+    "corruption_seed": 6613,
+    "corruptions": [
+      "brightness",
+      "blur",
+      "fog",
+      "rain"
+    ],
+    "warmup_images": 10,
+    "benchmark_images": 100
+  },
+  "clean": {
+    "map50": 0.979994803134985,
+    "map50_95": 0.873119356577941
+  },
+  "validation_selection": {
+    "confidence": 0.35,
+    "nms_iou": 0.45,
+    "precision": 0.9425287356321839,
+    "recall": 0.9265536723163842,
+    "f1": 0.9344729344729344,
+    "small_sign_recall": 0.8536585365853658,
+    "small_signs": 82,
+    "true_positives": 164,
+    "false_positives": 10,
+    "false_negatives": 13
+  },
+  "test_operating_points": {
+    "default": {
+      "confidence": 0.25,
+      "nms_iou": 0.7,
+      "precision": 0.9486486486486486,
+      "recall": 0.9722991689750693,
+      "f1": 0.9603283173734609,
+      "small_sign_recall": 0.9333333333333333,
+      "small_signs": 120,
+      "true_positives": 351,
+      "false_positives": 19,
+      "false_negatives": 10
+    },
+    "tuned": {
+      "confidence": 0.35,
+      "nms_iou": 0.45,
+      "precision": 0.9641873278236914,
+      "recall": 0.9695290858725761,
+      "f1": 0.9668508287292817,
+      "small_sign_recall": 0.9333333333333333,
+      "small_signs": 120,
+      "true_positives": 350,
+      "false_positives": 13,
+      "false_negatives": 11
+    }
+  },
+  "robustness": {
+    "brightness": {
+      "map50": 0.7723610824884444,
+      "map50_95": 0.6242264169371252,
+      "map50_95_drop": 0.24889293964081582
+    },
+    "blur": {
+      "map50": 0.9597908605953032,
+      "map50_95": 0.8317115215358195,
+      "map50_95_drop": 0.04140783504212153
+    },
+    "fog": {
+      "map50": 0.6820332801562451,
+      "map50_95": 0.5007416120750141,
+      "map50_95_drop": 0.37237774450292693
+    },
+    "rain": {
+      "map50": 0.9734369086159815,
+      "map50_95": 0.8618798567650842,
+      "map50_95_drop": 0.011239499812856879
+    }
+  },
+  "benchmark": {
+    "mean_ms": 25.915623000128107,
+    "p95_ms": 30.873170000450045,
+    "fps": 38.5867628956887,
+    "timed_images": 100,
+    "hardware": "NVIDIA GeForce RTX 4060 Laptop GPU",
+    "device": "0",
+    "backend": "PyTorch",
+    "precision": "FP32",
+    "parameters": 3011628,
+    "checkpoint_bytes": 6356337
+  }
+}

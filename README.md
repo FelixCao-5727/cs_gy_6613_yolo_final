@@ -122,6 +122,8 @@ uv run --locked python -m traffic_signs --config $revised report
 
 The report writes per-seed metrics, summary statistics, and matched E4/E5 mAP differences to `runs/gtsdb-revised-final/report/`. The `results.xlsx` workbook in each experiment's training folder contains epoch timing and test benchmarks.
 
+Final **E4-revised** (not the 60-epoch pilot) results are available for seeds 42, 123, and 2026. Clean test mAP@50–95 averaged 0.8805 (sample SD 0.0069); see the [per-seed results and evaluation artifacts](docs/results/e4-revised/README.md).
+
 ### Original GTSDB experiments
 
 | Run | Model | Initialization | Augmentation |
