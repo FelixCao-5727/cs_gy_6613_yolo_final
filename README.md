@@ -242,6 +242,9 @@ Commit only the exported results and documentation. Keep datasets, checkpoints, 
 
 ## Results
 
+Final E3 results and complete epoch histories for seeds 42, 123, and 2026 are available in [the E3 results bundle](docs/results/e3/README.md). Clean test mAP50–95 was 0.8946 ± 0.0164 (mean ± sample SD).
+
+
 ### Experiment 1 results
 
 E1 trained YOLOv8n from random initialization, with augmentation disabled, at 1280 px on GTSDB. The split contains 480 training scenes, 120 validation scenes, and 300 held-out test scenes. All three seeds completed training with a 200-epoch cap and 30-epoch early-stopping patience.
@@ -349,3 +352,4 @@ Use the same [experiment config](configs/) for each stage. In the table, `<outpu
 | Export an Excel log | [Excel exporter](reporting/excel_log.py) | Saved training records, available evaluation metrics, and the [workbook template](reporting/assets/templates/training_log_template.xlsx) | `<output>/train/<experiment>/results.xlsx` |
 | Submit experiment results | [Results PR checklist](#submit-experiment-results-in-a-pull-request) | Per-seed epoch histories, evaluation artifacts, and summary tables | `docs/results/<experiment>/` |
 | Work on the Training Studio | [Server, pages, and assets](studio/) | Experiment config and training and evaluation files | Dashboard at `/` and graph viewer at `/graphs` |
+
