@@ -1,4 +1,5 @@
 from copy import deepcopy
+from errno import EADDRINUSE
 from http import HTTPStatus
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -7,12 +8,35 @@ from unittest.mock import Mock, patch
 from zipfile import ZipFile
 
 from project_runtime import DEFAULT_CONFIG, load_config
-from studio import Studio, add_time_estimates, live_progress, read_history
+from studio import Studio, add_time_estimates, live_progress, read_history, serve
 from training import run_dir
 from training.recovery import atomic_json, pause_request, paused_checkpoint
 
 
 class StudioTests(unittest.TestCase):
+    def test_unavailable_port_falls_back_only_for_default_launch(self):
+        blocked = PermissionError("Port reserved")
+        blocked.winerror = 10013
+        config = load_config(DEFAULT_CONFIG)
+        for error in (blocked, OSError(EADDRINUSE, "Port occupied")):
+            with self.subTest(error=error):
+                with patch("studio.server.StudioHTTPServer") as bind, patch("builtins.print") as output:
+                    server = bind.return_value
+                    server.__enter__.return_value = server
+                    server.server_port = 49152
+                    bind.side_effect = [error, server]
+
+                    serve(DEFAULT_CONFIG, config)
+
+                    self.assertEqual([entry.args[0][1] for entry in bind.call_args_list], [8769, 0])
+                    output.assert_called_with("Training Studio is running at http://127.0.0.1:49152", flush=True)
+                    server.serve_forever.assert_called_once()
+
+                with patch("studio.server.StudioHTTPServer", side_effect=error) as bind:
+                    with self.assertRaisesRegex(SystemExit, "--port 0"):
+                        serve(DEFAULT_CONFIG, config, port=8769)
+                    bind.assert_called_once()
+
     def test_eta_uses_batch_rate_and_tracks_remaining_seeds_in_the_experiment(self):
         def run(experiment, state, history, **extra):
             return dict(experiment=experiment, state=state, history=history, epochs=5, **extra)
@@ -101,7 +125,7 @@ class StudioTests(unittest.TestCase):
             config = load_config(DEFAULT_CONFIG)
             config["data"]["prepared"] = root
             config["training"]["output"] = root / "runs"
-            config_path = root / "custom.toml"
+            config_path = (root / "custom.toml").resolve()
             run = run_dir(config, "E1", 42)
             paused_checkpoint(run).parent.mkdir(parents=True)
             worker = Mock(pid=1234)
@@ -130,7 +154,31 @@ class StudioTests(unittest.TestCase):
                 self.assertEqual(restarted.set_paused(status["job"]["id"], False)[0], HTTPStatus.CONFLICT)
                 launch.assert_called_once()
 
-    def test_revised_studio_lists_original_runs_from_their_own_output(self):
+    def test_resume_recovers_owned_interrupted_seed_from_regular_checkpoint(self):
+        with TemporaryDirectory() as directory, patch("studio.server.find_training_workers", return_value=[]), patch(
+            "studio.server.subprocess.Popen"
+        ) as launch:
+            root = Path(directory)
+            config = load_config(DEFAULT_CONFIG)
+            config["training"]["output"] = root
+            run = run_dir(config, "E4", 123)
+            weights = run / "weights"
+            weights.mkdir(parents=True)
+            (weights / "last.pt").write_bytes(b"partial checkpoint")
+            studio = Studio(root / "custom.toml", config)
+            self.assertIsNone(studio.snapshot(include_details=False)["job"])
+
+            for name in ("last.pt", "best.pt"):
+                with ZipFile(weights / name, "w") as archive:
+                    archive.writestr("checkpoint/data.pkl", b"fixture")
+            status = studio.snapshot(include_details=False)
+            self.assertEqual(status["active"], "E4-123")
+            self.assertFalse(status["busy"])
+            self.assertTrue(status["job"]["interrupted"])
+            self.assertEqual(studio.set_paused(status["job"]["id"], False)[0], HTTPStatus.ACCEPTED)
+            self.assertEqual(launch.call_args.args[0][-4:], ["--experiment", "E4", "--resume", "123"])
+
+    def test_studio_lists_archived_runs_from_their_own_output(self):
         with TemporaryDirectory() as directory, patch("studio.server.find_training_workers", return_value=[]):
             root = Path(directory)
             (root / "dataset.json").write_text('{"images": {"train": 480}}', encoding="utf-8")
@@ -140,10 +188,13 @@ class StudioTests(unittest.TestCase):
             (run / "weights").mkdir(parents=True)
             (run / "weights/best.pt").touch()
             (run / "run.json").write_text('{"settings": {}}', encoding="utf-8")
-            run_dir(original, "E2", 42).mkdir(parents=True)
+            old_pause = paused_checkpoint(run_dir(original, "E2", 42))
+            old_pause.parent.mkdir(parents=True)
+            old_pause.touch()
 
-            config_path = DEFAULT_CONFIG.with_name("experiments-revised.toml")
+            config_path = DEFAULT_CONFIG.with_name("experiments-revised-final.toml")
             revised = load_config(config_path)
+            revised["studio"]["history"] = revised["studio"]["history"][:1]
             revised["data"]["prepared"] = root
             revised["training"]["output"] = root / "revised"
             with patch("studio.server.load_config", return_value=original):
@@ -151,18 +202,19 @@ class StudioTests(unittest.TestCase):
 
             status = studio.snapshot(include_details=False)
             runs = {row["id"]: row for row in status["runs"]}
-            self.assertEqual(len(runs), 24)
+            self.assertEqual(len(runs), 21)
             self.assertEqual(runs["E1-42"]["state"], "complete")
             self.assertEqual(runs["E2-42"]["state"], "incomplete")
             for name in ("E3", "E4", "E5"):
                 self.assertTrue(runs[f"{name}-42"]["reference"])
                 self.assertEqual(runs[f"{name}-42"]["epochs"], 200)
             self.assertFalse(runs["E4-revised-42"]["reference"])
-            self.assertEqual(runs["E4-revised-42"]["epochs"], 60)
+            self.assertEqual(runs["E4-revised-42"]["epochs"], 200)
+            self.assertIsNone(status["job"])
             self.assertIsNone(status["start_block"])
             self.assertEqual(studio.start("E2-42")[0], HTTPStatus.CONFLICT)
 
-    def test_revised_studio_can_stop_original_e4_between_checkpoint_writes(self):
+    def test_studio_can_stop_its_run_between_checkpoint_writes(self):
         with TemporaryDirectory() as directory:
             root = Path(directory)
             original = load_config(DEFAULT_CONFIG)
@@ -171,16 +223,12 @@ class StudioTests(unittest.TestCase):
             weights.mkdir(parents=True)
             checkpoint = weights / "last.pt"
             checkpoint.write_bytes(b"partial checkpoint")
-            config_path = DEFAULT_CONFIG.with_name("experiments-revised.toml")
-            revised = load_config(config_path)
-            revised["training"]["output"] = root / "revised"
             worker = Mock(pid=2345)
             worker.is_running.return_value = True
             worker.create_time.return_value = 678.0
             worker.status.return_value = "running"
             worker.cmdline.return_value = ["python", "-m", "traffic_signs", "train", "--experiment=E4"]
-            with patch("studio.server.load_config", return_value=original):
-                studio = Studio(config_path, revised)
+            studio = Studio(DEFAULT_CONFIG, original)
             with patch("studio.server.find_training_workers", return_value=[(worker, DEFAULT_CONFIG, False)]):
                 status = studio.snapshot(include_details=False)
                 self.assertEqual(status["active"], "E4-42")
@@ -199,7 +247,7 @@ class StudioTests(unittest.TestCase):
                 worker.resume.assert_called_once()
                 self.assertTrue(checkpoint.is_file())
 
-    def test_final_studio_follows_pilot_separately_from_the_final_run(self):
+    def test_archived_worker_blocks_a_launch_without_exposing_training_controls(self):
         pilot_path = DEFAULT_CONFIG.with_name("experiments-revised.toml")
         final_path = DEFAULT_CONFIG.with_name("experiments-revised-final.toml")
         configs = {path: load_config(path) for path in (DEFAULT_CONFIG, pilot_path, final_path)}
@@ -209,9 +257,6 @@ class StudioTests(unittest.TestCase):
                 config["training"]["output"] = root / path.stem
             pilot = configs[pilot_path]
             run_dir(pilot, "E4-revised", 42).mkdir(parents=True)
-            (pilot["training"]["output"] / "studio-training.log").write_text(
-                "12/60 2.26G 1 2 3 4 1280: 50% 120/240 7.5it/s\n", encoding="utf-8",
-            )
             worker = Mock(pid=4321)
             worker.create_time.return_value = 678.0
             worker.status.return_value = "running"
@@ -223,12 +268,14 @@ class StudioTests(unittest.TestCase):
             ):
                 status = studio.snapshot()
                 runs = {row["id"]: row for row in status["runs"]}
-                active = runs[status["active"]]
-                self.assertEqual(active["experiment"], "E4-revised (pilot)")
-                self.assertEqual(active["epochs"], 60)
-                self.assertEqual(active["progress"]["batch"], 120)
+                archived = runs["E4-revised (pilot)-42"]
+                self.assertTrue(archived["reference"])
+                self.assertEqual(archived["epochs"], 60)
                 self.assertEqual(runs["E4-revised-42"]["state"], "pending")
                 self.assertEqual(runs["E4-revised-42"]["epochs"], 200)
-                self.assertFalse(status["job"]["controllable"])
-                self.assertEqual(studio.stop(status["job"]["id"])[0], HTTPStatus.CONFLICT)
+                self.assertIsNone(status["active"])
+                self.assertIsNone(status["job"])
+                self.assertTrue(status["busy"])
+                self.assertEqual(studio.start("E4-revised-42")[0], HTTPStatus.CONFLICT)
+                self.assertEqual(studio.stop("4321:678.0")[0], HTTPStatus.CONFLICT)
                 worker.kill.assert_not_called()
