@@ -22,6 +22,8 @@ from .training import run_dir, select_runs
 ASSETS = Path(__file__).with_name("studio_assets")
 STATIC_FILES = {
     "/": ("index.html", "text/html; charset=utf-8"),
+    "/graphs": ("graphs.html", "text/html; charset=utf-8"),
+    "/graphs.js": ("graphs.js", "text/javascript; charset=utf-8"),
     "/studio.css": ("studio.css", "text/css; charset=utf-8"),
     "/studio.js": ("studio.js", "text/javascript; charset=utf-8"),
     "/Saira.ttf": ("Saira.ttf", "font/ttf"),
@@ -436,8 +438,12 @@ def serve(config_path, config, port):
             self.send_header("Cache-Control", "no-store")
             self.send_header("X-Content-Type-Options", "nosniff")
             self.send_header("Content-Security-Policy", "default-src 'self'; frame-ancestors 'none'; base-uri 'none'")
-            self.end_headers()
-            self.wfile.write(body)
+            try:
+                self.end_headers()
+                self.wfile.write(body)
+            except ConnectionError:
+                # Navigating between pages can cancel an in-flight status poll.
+                return
 
         def json_response(self, code, value):
             self.respond(code, json.dumps(value).encode(), "application/json")

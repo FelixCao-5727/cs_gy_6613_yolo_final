@@ -55,7 +55,8 @@ The [final revised Training Studio](http://127.0.0.1:8769) can train E4-revised 
 2. Click **Start selected experiment**. The job runs the configured seeds and stops when that experiment finishes. The start control becomes available once any active training job finishes.
 3. Use **Pause** and **Resume** to suspend or continue the current process. A paused job keeps its GPU memory allocated. Use **Stop training** to end the job and free GPU memory. Stopping keeps saved checkpoints and can lose the current epoch. The revised Studio can control running original GTSDB jobs as well.
 4. Inspect loss, validation mAP, and time estimates by seed. Use **Follow active run** to switch back to the running seed. Studio-launched jobs write `studio-training.log` under `training.output`.
-5. After training, [run the evaluation stage](#check-evaluation-data-and-model-performance) with the same config. The dashboard shows the held-out test benchmark once `metrics.json` is saved.
+5. Open **Graph viewer** in the header to go to the separate `/graphs` page. Check the seeds you want to compare in the **Test runs** sidebar and choose a **Curve**. The graph starts empty, and the table below it shows the selected metric by epoch for every checked run. Use **Back to Training Studio** to return to the dashboard. If the Studio was already running when you updated, restart it after training finishes to load the new page.
+6. After training, [run the evaluation stage](#check-evaluation-data-and-model-performance) with the same config. The dashboard shows the held-out test benchmark once `metrics.json` is saved.
 
 Use the theme button in the header to switch between Studio and Endfield. The browser remembers your choice. Endfield shows the job status and GPU readings in a scrolling banner with a pause control. The batch estimate uses measured throughput. Seed and experiment estimates assume the configured epoch cap, and early stopping can finish a run sooner.
 
