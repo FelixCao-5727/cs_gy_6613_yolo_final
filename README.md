@@ -228,6 +228,18 @@ After all core evaluations finish, run `uv run --locked python -m traffic_signs 
 
 The evaluation uses a common low confidence cutoff for AP and freezes the validation-selected thresholds before testing. Latency includes preprocessing, prediction, and postprocessing with GPU synchronization after warmup. Image decoding is outside the timed interval. Benchmark results are comparable when they use the same machine and device. Use `runs/gtsdb/train/<experiment>/seed-<seed>/weights/best.pt` in the prediction commands for GTSDB inference. Set `imgsz` to the training resolution for a matching deployment setting. Dataset files, virtual environments, and generated runs stay local.
 
+### Submit experiment results in a pull request
+
+Put a results bundle under `docs/results/<experiment>/` and link it in the PR description. Reviewers should be able to check the reported numbers and load the curves without rerunning training.
+
+- [ ] Include a results `README.md` with the experiment ID, whether the run is final or a pilot, the config used, model and initialization, augmentation, input size, epoch cap and patience, dataset split, and seed list. Mark any unfinished seeds explicitly and leave them out of the final aggregate.
+- [ ] For each completed seed, include the original `results.csv` from `<output>/train/<experiment>/seed-<seed>/` under `training/seed-<seed>/results.csv`. Keep every recorded epoch and the original headers. Studio uses this file for the training loss, validation loss, and validation mAP curves.
+- [ ] For each evaluated seed, include `<output>/evaluation/<experiment>/seed-<seed>/metrics.json` and `validation_thresholds.csv`. Identify the evaluation split, threshold selection protocol, benchmark hardware, and inference precision in the results README. State which evaluation outputs are pending for a training-only PR.
+- [ ] For a complete multi-seed experiment, include the generated `per_seed.csv` and `summary.csv` so readers can check both individual runs and the cross-seed mean and sample standard deviation. Include the generated report plots or Excel workbook if the PR uses them.
+- [ ] Document how to restore the epoch CSVs and evaluation JSON under the config’s `training.output` directory. In a fresh checkout, start Studio with the matching config, open **Graph viewer**, and check that each published seed displays its curves. See the [E4-revised example](docs/results/e4-revised/README.md#view-the-curves-in-studio).
+
+Commit only the exported results and documentation. Keep datasets, checkpoints, logs, caches, and machine-specific `run.json` files in the local run directory.
+
 ## Results
 
 ### Experiment 1 results
@@ -335,4 +347,5 @@ Use the same [experiment config](configs/) for each stage. In the table, `<outpu
 | Evaluate a trained model | [Evaluation code](evaluation/) | Prepared test split and each seed's `weights/best.pt` | `<output>/evaluation/<experiment>/seed-<seed>/metrics.json` |
 | Summarize results | [Report code](reporting/summary.py) | Saved per-seed `metrics.json` files | Tables and plots under `<output>/report/` |
 | Export an Excel log | [Excel exporter](reporting/excel_log.py) | Saved training records, available evaluation metrics, and the [workbook template](reporting/assets/templates/training_log_template.xlsx) | `<output>/train/<experiment>/results.xlsx` |
+| Submit experiment results | [Results PR checklist](#submit-experiment-results-in-a-pull-request) | Per-seed epoch histories, evaluation artifacts, and summary tables | `docs/results/<experiment>/` |
 | Work on the Training Studio | [Server, pages, and assets](studio/) | Experiment config and training and evaluation files | Dashboard at `/` and graph viewer at `/graphs` |

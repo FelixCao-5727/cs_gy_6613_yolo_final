@@ -28,5 +28,25 @@ Robustness values are mAP@50–95 on the indicated corrupted test images. Latenc
 - [`per_seed.csv`](per_seed.csv) and [`summary.csv`](summary.csv) contain the reported metrics and cross-seed summary.
 - [`metrics/`](metrics/) contains the complete evaluation JSON for each seed.
 - [`thresholds/`](thresholds/) contains the validation confidence/NMS threshold grids for each seed.
+- [`training/`](training/) contains the original epoch history for all three seeds. Seeds 42, 123, and 2026 finished after 92, 75, and 167 epochs, respectively.
+- [`results.xlsx`](results.xlsx) contains the run summaries, epoch histories, and benchmark metrics.
 
-Training checkpoints and other generated run files are not included in this results snapshot.
+## View the curves in Studio
+
+Run these commands from a fresh checkout. They restore the saved curves and benchmark data to the output paths used by the final config.
+
+```powershell
+$bundle = 'docs/results/e4-revised'
+$output = 'runs/gtsdb-revised-final'
+foreach ($seed in 42, 123, 2026) {
+    $trainingRun = "$output/train/E4-revised/seed-$seed"
+    $evaluationRun = "$output/evaluation/E4-revised/seed-$seed"
+    New-Item -ItemType Directory -Force -Path $trainingRun, $evaluationRun | Out-Null
+    Copy-Item -LiteralPath "$bundle/training/seed-$seed/results.csv" -Destination "$trainingRun/results.csv"
+    Copy-Item -LiteralPath "$bundle/metrics/seed-$seed.json" -Destination "$evaluationRun/metrics.json"
+    Copy-Item -LiteralPath "$bundle/thresholds/seed-$seed.csv" -Destination "$evaluationRun/validation_thresholds.csv"
+}
+uv run --locked python -m traffic_signs --config configs/experiments-revised-final.toml studio
+```
+
+Open **Graph viewer**, check the seeds under **E4-revised**, and select a curve. The archived files provide the saved curves and metrics. Training resumes and model inference require the separately stored checkpoints.
