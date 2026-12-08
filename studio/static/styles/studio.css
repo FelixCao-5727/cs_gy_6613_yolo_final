@@ -174,6 +174,8 @@ pre { margin: 12px 0 0; padding: 12px; height: 164px; overflow: auto; background
 
 [data-theme="endfield"] .header::before {
     --grid-spacing: max(9px, 1.46vw);
+    /* One lattice repeat keeps all three sets of lines aligned at the loop boundary. */
+    --grid-step-y: calc(var(--grid-spacing) * sqrt(3));
     --grid-edge: calc(50% - .65px);
     --grid-stops:
         transparent var(--grid-edge),
@@ -187,7 +189,18 @@ pre { margin: 12px 0 0; padding: 12px; height: 164px; overflow: auto; background
         repeating-linear-gradient(90deg, var(--grid-stops)),
         repeating-linear-gradient(30deg, var(--grid-stops)),
         repeating-linear-gradient(150deg, var(--grid-stops));
+    background-size: calc(100% + var(--grid-spacing)) calc(100% + var(--grid-step-y));
+    background-repeat: no-repeat;
     mask-image: linear-gradient(to right, #000, transparent var(--header-pattern-fade));
+}
+
+@keyframes header-grid-scroll {
+    from { background-position: calc(-1 * var(--grid-spacing)) calc(-1 * var(--grid-step-y)); }
+    to { background-position: 0 0; }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+    [data-theme="endfield"] .header::before { animation: header-grid-scroll 4s linear infinite; }
 }
 
 [data-theme="endfield"] .header-content {
