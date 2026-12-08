@@ -17,6 +17,7 @@ from zipfile import BadZipFile, ZipFile
 import psutil
 
 from .common import DEFAULT_CONFIG, ROOT, load_config, project_path
+from .recovery import atomic_json, pause_request, paused_checkpoint, read_json, worker_id
 from .training import run_dir, select_runs
 
 ASSETS = Path(__file__).with_name("studio_assets")
@@ -36,13 +37,6 @@ ANSI = re.compile(r"\x1b\[[0-?]*[ -/]*[@-~]")
 PROGRESS = re.compile(r"^\s*(\d+)/(\d+)\s+\S+G\s+.*?\s(\d+)/(\d+)\s+([\d.]+)it/s")
 MAX_LOG_BYTES = 24_000
 LIVE_LOG_SECONDS = 120
-
-
-def read_json(path):
-    try:
-        return json.loads(path.read_text(encoding="utf-8"))
-    except (OSError, json.JSONDecodeError):
-        return None
 
 
 def read_log(path):
@@ -195,7 +189,6 @@ class Studio:
         self.config_path = Path(config_path).resolve()
         self.config = config
         self.root = project_path(config["data"]["prepared"])
-        self.output = project_path(config["training"]["output"])
         self.plans = {}
         reference = config.get("studio", {})
         if reference.get("reference_experiments"):
@@ -236,7 +229,7 @@ class Studio:
             if experiment and not any(name == experiment for name, _, _ in self.plans[config_path][1]):
                 return None, None
             return worker, {
-                "id": f"{worker.pid}:{worker.create_time()}",
+                "id": worker_id(worker),
                 "paused": worker.status() == psutil.STATUS_STOPPED,
                 "config": str(config_path),
                 "experiment": experiment,
@@ -282,6 +275,7 @@ class Studio:
         runs = []
         unfinished = []
         active_candidates = []
+        pause_candidates = []
         for config_path, (config, plan) in self.plans.items():
             reference = config_path != self.config_path
             pilot = config_path == self.pilot_config_path
@@ -303,6 +297,10 @@ class Studio:
                         unfinished.append(row)
                     if config_path == active_config and (not job or job["experiment"] in {None, name}):
                         active_candidates.append((max(modified_at(directory), modified_at(history_path)), row))
+                    pause_path = paused_checkpoint(directory)
+                    if pause_path.is_file():
+                        row["state"] = "paused"
+                        pause_candidates.append((modified_at(pause_path), config_path, name, row))
                 if include_details:
                     row["history"] = read_history(history_path)
                     evaluation = output / "evaluation" / name / f"seed-{seed}" / "metrics.json"
@@ -310,16 +308,47 @@ class Studio:
                 runs.append(row)
 
         active = None
-        if job or managed or (recent and not workers):
+        if not workers and not managed and pause_candidates:
+            saved_at, config_path, name, active = max(pause_candidates, key=lambda item: item[0])
+            job = {
+                "id": f"checkpoint:{active['id']}:{saved_at}",
+                "paused": True,
+                "checkpoint": True,
+                "config": str(config_path),
+                "experiment": name,
+                "experiment_label": active["experiment"],
+                "seed": active["seed"],
+                "controllable": not active["pilot"],
+            }
+            busy = False
+            active_config = config_path
+            output = project_path(self.plans[config_path][0]["training"]["output"])
+            log_path = max((output / "full-training.log", output / "studio-training.log"), key=modified_at)
+        elif job or managed or (recent and not workers):
             active = max(active_candidates, key=lambda item: item[0], default=(0, None))[1]
+            if active is not None:
+                active["state"] = "paused" if job and job["paused"] else "active"
+                if job:
+                    config = self.plans[active_config][0]
+                    name = job["experiment"] or (
+                        active["experiment"].removesuffix(" (pilot)") if active["pilot"] else active["experiment"]
+                    )
+                    directory = run_dir(config, name, active["seed"])
+                    job["seed"] = active["seed"]
+                    job["experiment"] = name
+                    job["experiment_label"] = active["experiment"]
+                    job["pause_available"] = read_json(directory / "worker.json") == job["id"]
+                    job["pausing"] = read_json(pause_request(directory)) == job["id"]
         lines = read_log(log_path) if include_details else []
-        if active is not None:
-            active["state"] = "paused" if job and job["paused"] else "active"
+        if active is not None and not (job and job.get("checkpoint")):
             active["progress"] = live_progress(lines)
         if include_details:
             add_time_estimates(runs)
 
-        if job and active_config == self.pilot_config_path:
+        if job and job.get("checkpoint"):
+            start_block = ("Paused at a saved checkpoint. Resume to continue." if job["controllable"] else
+                           "The pilot is paused. Resume it from the pilot Training Studio on port 8768.")
+        elif job and active_config == self.pilot_config_path:
             start_block = "The pilot is using the GPU. Manage it from the pilot Training Studio on port 8768."
         elif job and job["paused"]:
             start_block = "Training is paused. Resume the current job to continue."
@@ -353,35 +382,53 @@ class Studio:
                 return HTTPStatus.CONFLICT, status["start_block"]
             if not any(row["experiment"] == run["experiment"] and row["state"] == "pending" for row in status["runs"]):
                 return HTTPStatus.CONFLICT, "Select an experiment with pending seeds."
-            self.output.mkdir(parents=True, exist_ok=True)
-            command = [sys.executable, "-u", "-m", "traffic_signs", "--config", str(self.config_path), "train",
-                       "--experiment", run["experiment"]]
-            log_path = self.output / "studio-training.log"
-            with log_path.open("ab") as log:
-                self.process = subprocess.Popen(
-                    command, cwd=ROOT, stdout=log, stderr=subprocess.STDOUT,
-                    creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
-                )
+            self.launch_training(self.config_path, run["experiment"])
             return HTTPStatus.ACCEPTED, "Experiment launched. Training stops after its configured seeds finish."
+
+    def launch_training(self, config_path, experiment, resume_seed=None):
+        config = self.plans[config_path][0]
+        output = project_path(config["training"]["output"])
+        output.mkdir(parents=True, exist_ok=True)
+        command = [sys.executable, "-u", "-m", "traffic_signs", "--config", str(config_path), "train",
+                   "--experiment", experiment]
+        if resume_seed is not None:
+            command.extend(["--resume", str(resume_seed)])
+        with (output / "studio-training.log").open("ab") as log:
+            self.process = subprocess.Popen(
+                command, cwd=ROOT, stdout=log, stderr=subprocess.STDOUT,
+                creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+            )
 
     def set_paused(self, job_id, paused):
         with self.lock:
-            worker, job = self.training_job(find_training_workers())
+            job = self.snapshot(include_details=False)["job"]
             if job is None or job["id"] != job_id:
                 return HTTPStatus.CONFLICT, "The active training job changed. Check the current status."
             if not job["controllable"]:
                 return HTTPStatus.CONFLICT, "Manage this job from the pilot Training Studio on port 8768."
+            config_path = Path(job["config"])
+            if job.get("checkpoint"):
+                if paused:
+                    return HTTPStatus.CONFLICT, "Training is already paused at a saved checkpoint."
+                self.launch_training(config_path, job["experiment"], job["seed"])
+                return HTTPStatus.ACCEPTED, "Continuing training from the saved checkpoint."
+            if paused:
+                if not job.get("pause_available") or job["paused"]:
+                    return HTTPStatus.CONFLICT, "Checkpoint pause is unavailable for this running process."
+                directory = run_dir(self.plans[config_path][0], job["experiment"], job["seed"])
+                atomic_json(pause_request(directory), job_id)
+                return HTTPStatus.ACCEPTED, "Pause requested. Wait for the checkpoint before restarting."
+
+            worker, live_job = self.training_job(find_training_workers())
+            if live_job is None or live_job["id"] != job_id or not live_job["paused"]:
+                return HTTPStatus.CONFLICT, "The training job is not paused."
             try:
-                if paused and not job["paused"]:
-                    worker.suspend()
-                elif not paused and job["paused"]:
-                    worker.resume()
+                worker.resume()
             except psutil.NoSuchProcess:
                 return HTTPStatus.CONFLICT, "The training process exited."
             except psutil.Error:
                 return HTTPStatus.FORBIDDEN, "The training process could not be controlled."
-            message = "Training paused. The process is still in memory." if paused else "Training resumed."
-            return HTTPStatus.OK, message
+            return HTTPStatus.OK, "Training resumed."
 
     def stop(self, job_id):
         with self.lock:

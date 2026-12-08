@@ -7,6 +7,7 @@ from unittest.mock import Mock, patch
 from zipfile import ZipFile
 
 from traffic_signs.common import DEFAULT_CONFIG, load_config
+from traffic_signs.recovery import atomic_json, pause_request, paused_checkpoint
 from traffic_signs.studio import Studio, add_time_estimates, live_progress, read_history
 from traffic_signs.training import run_dir
 
@@ -93,6 +94,41 @@ class StudioTests(unittest.TestCase):
                 self.assertEqual(studio.start("E1-42")[0], HTTPStatus.CONFLICT)
                 self.assertEqual(studio.set_paused("some-other-job", True)[0], HTTPStatus.CONFLICT)
                 worker.suspend.assert_not_called()
+
+    def test_pause_requests_checkpoint_and_new_studio_resumes_saved_seed(self):
+        with TemporaryDirectory() as directory, patch("traffic_signs.studio.subprocess.Popen") as launch:
+            root = Path(directory)
+            config = load_config(DEFAULT_CONFIG)
+            config["data"]["prepared"] = root
+            config["training"]["output"] = root / "runs"
+            config_path = root / "custom.toml"
+            run = run_dir(config, "E1", 42)
+            paused_checkpoint(run).parent.mkdir(parents=True)
+            worker = Mock(pid=1234)
+            worker.status.return_value = "running"
+            worker.create_time.return_value = 50.0
+            worker.cmdline.return_value = ["python", "-m", "traffic_signs", "train", "--experiment=E1"]
+            atomic_json(run / "worker.json", "1234:50.0")
+
+            studio = Studio(config_path, config)
+            with patch("traffic_signs.studio.find_training_workers", return_value=[(worker, config_path, False)]):
+                self.assertEqual(studio.set_paused("1234:50.0", True)[0], HTTPStatus.ACCEPTED)
+                self.assertTrue(studio.snapshot(include_details=False)["job"]["pausing"])
+                self.assertEqual(pause_request(run).read_text(encoding="utf-8"), '"1234:50.0"')
+                worker.suspend.assert_not_called()
+
+            paused_checkpoint(run).touch()
+            with patch("traffic_signs.studio.find_training_workers", return_value=[]):
+                restarted = Studio(config_path, config)
+                status = restarted.snapshot(include_details=False)
+                self.assertFalse(status["busy"])
+                self.assertEqual(status["active"], "E1-42")
+                self.assertTrue(status["job"]["checkpoint"])
+                self.assertEqual(restarted.set_paused(status["job"]["id"], False)[0], HTTPStatus.ACCEPTED)
+                self.assertEqual(launch.call_args.args[0][-4:], ["--experiment", "E1", "--resume", "42"])
+                launch.return_value.poll.return_value = None
+                self.assertEqual(restarted.set_paused(status["job"]["id"], False)[0], HTTPStatus.CONFLICT)
+                launch.assert_called_once()
 
     def test_revised_studio_lists_original_runs_from_their_own_output(self):
         with TemporaryDirectory() as directory, patch("traffic_signs.studio.find_training_workers", return_value=[]):

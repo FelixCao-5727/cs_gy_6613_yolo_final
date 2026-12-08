@@ -31,6 +31,7 @@ def main():
             command.add_argument("--device", help="GPU index or cpu")
         if stage == "train":
             command.add_argument("--smoke", action="store_true", help="One epoch on 5%% of training data, in a separate directory")
+            command.add_argument("--resume", type=int, metavar="SEED", help="Continue the experiment from this seed's pause checkpoint")
         if stage == "export-excel":
             command.add_argument("--smoke", action="store_true", help="Export the smoke-test logs")
     args = parser.parse_args()
@@ -64,6 +65,8 @@ def main():
         return
     try:
         if args.stage == "train":
+            if args.resume is not None and (not args.experiment or args.smoke or args.seed):
+                parser.error("Use --resume SEED with --experiment and without --seed or --smoke.")
             runs = select_training_runs(config, args.experiment, args.seed, args.smoke)
         else:
             runs = select_runs(config, args.experiment, getattr(args, "seed", None))
@@ -80,7 +83,7 @@ def main():
         if not runs:
             print("All selected experiments are complete.")
             return
-        train(config, runs, device, args.smoke)
+        train(config, runs, device, args.smoke, args.resume)
     elif args.stage == "evaluate":
         from .evaluation import evaluate
 

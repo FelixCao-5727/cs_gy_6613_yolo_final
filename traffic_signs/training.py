@@ -1,7 +1,9 @@
 import json
+from functools import partial
 from time import perf_counter
 
-from .common import file_sha256, project_path, write_json
+from .common import file_sha256, project_path
+from .recovery import atomic_json, atomic_write, paused_checkpoint, worker_id
 
 
 def select_runs(config, experiments, seeds):
@@ -55,69 +57,131 @@ def augmentation_options(profile):
     return args, transforms
 
 
-def train(config, runs, device, smoke=False):
-    from .excel_log import refresh_excel_log
+def train(config, runs, device, smoke=False, resume_seed=None):
+    import psutil
     import torch
-    import ultralytics
-    from ultralytics import YOLO
+    from filelock import FileLock
 
-    options = config["training"]
+    job_id = worker_id(psutil.Process())
+    recovery = None
+    if resume_seed is not None:
+        name, _, spec = runs[0]
+        path = paused_checkpoint(run_dir(config, name, resume_seed))
+        recovery = torch.load(path, map_location="cpu", weights_only=False)["studio"]
+        del recovery["model"]  # The resumed trainer loads these tensors from disk.
+        runs = [(name, seed, spec) for seed in recovery["seeds"]]
+        device = recovery["settings"]["arguments"]["device"]
+
     root = project_path(config["data"]["prepared"])
     metadata = root / "dataset.json"
     if not metadata.is_file():
         raise FileNotFoundError("Run prepare before train.")
     dataset = json.loads(metadata.read_text(encoding="utf-8"))
-    for name, seed, spec in runs:
+    seeds = [seed for _, seed, _ in runs]
+    for run in runs:
+        name, seed, _ = run
         directory = run_dir(config, name, seed, smoke)
-        completed = directory / "run.json"
-        checkpoint = directory / "weights" / "best.pt"
-        augmentation, transforms = augmentation_options(spec["augmentation"])
-        source = spec["model"]
-        weights_hash = None
-        if source.endswith(".pt"):
-            checkpoint_source = project_path(source)
-            if not checkpoint_source.is_file():
-                raise FileNotFoundError(checkpoint_source)
-            weights_hash = file_sha256(checkpoint_source)
-            source = str(checkpoint_source)
-        args = dict(
-            data=str(root / "data.yaml"), imgsz=spec.get("imgsz", options["imgsz"]),
-            epochs=1 if smoke else options["epochs"], patience=options["patience"],
-            batch=options["batch"], workers=options["workers"], device=device,
-            optimizer=options["optimizer"], lr0=options["lr0"], seed=seed,
-            deterministic=True, pretrained=source.endswith(".pt"),
-            fraction=0.05 if smoke else 1.0, amp=False, multi_scale=False,
-            project=str(directory.parent), name=directory.name, exist_ok=True, **augmentation,
-        )
-        settings = {
-            "experiment": name, "seed": seed, "model": spec["model"], "initial_weights_sha256": weights_hash,
-            "augmentation": spec["augmentation"], "transforms": [repr(t) for t in transforms],
-            "arguments": args, "dataset": dataset, "torch": torch.__version__,
-            "ultralytics": ultralytics.__version__,
-        }
-        if completed.is_file() and checkpoint.is_file():
-            previous = json.loads(completed.read_text(encoding="utf-8"))
-            if previous["settings"] != settings:
-                raise ValueError(f"Settings differ from completed run {directory}. Choose a new output directory.")
-            print(f"Skipping completed run {name} seed {seed}")
-            refresh_excel_log(config, name, smoke)
-            continue
+        directory.parent.mkdir(parents=True, exist_ok=True)
+        # A process lock also protects an existing directory during recovery.
+        with FileLock(directory.parent / f".{directory.name}.lock", timeout=0):
+            state = recovery if seed == resume_seed else None
+            if train_seed(config, run, device, smoke, job_id, seeds, dataset, state):
+                return
 
-        # Claim the run directory so concurrent jobs cannot overwrite one another.
-        try:
-            directory.mkdir(parents=True, exist_ok=False)
-        except FileExistsError as exc:
-            raise FileExistsError(f"Run directory already exists at {directory}. Move the incomplete run before retrying.") from exc
-        torch.manual_seed(seed)
-        model = YOLO(source, task="detect")
-        if device != "cpu":
-            model.add_callback("on_train_start", lambda trainer: torch.cuda.reset_peak_memory_stats(trainer.device))
-        started = perf_counter()
-        model.train(**args, augmentations=transforms)
-        elapsed = perf_counter() - started
-        peak_mib = torch.cuda.max_memory_allocated(0) / 2**20 if device != "cpu" else None
-        if not checkpoint.is_file():
-            raise RuntimeError(f"Training did not produce {checkpoint}")
-        write_json(completed, {"settings": settings, "elapsed_seconds": elapsed, "peak_cuda_mib": peak_mib})
+
+def train_seed(config, run, device, smoke, job_id, seeds, dataset, recovery):
+    import torch
+    import ultralytics
+    from ultralytics import YOLO
+
+    from .checkpoint_training import CheckpointTrainer, TrainingPaused, save_pause_checkpoint
+    from .excel_log import refresh_excel_log
+
+    name, seed, spec = run
+    options = config["training"]
+    root = project_path(config["data"]["prepared"])
+    directory = run_dir(config, name, seed, smoke)
+    completed = directory / "run.json"
+    checkpoint = directory / "weights" / "best.pt"
+    saved_pause = paused_checkpoint(directory)
+    augmentation, transforms = augmentation_options(spec["augmentation"])
+    source = spec["model"]
+    weights_hash = None
+    if source.endswith(".pt"):
+        checkpoint_source = project_path(source)
+        if not checkpoint_source.is_file():
+            raise FileNotFoundError(checkpoint_source)
+        weights_hash = file_sha256(checkpoint_source)
+        source = str(checkpoint_source)
+    args = dict(
+        data=str(root / "data.yaml"), imgsz=spec.get("imgsz", options["imgsz"]),
+        epochs=1 if smoke else options["epochs"], patience=options["patience"],
+        batch=options["batch"], workers=options["workers"], device=device,
+        optimizer=options["optimizer"], lr0=options["lr0"], seed=seed,
+        deterministic=True, pretrained=source.endswith(".pt"),
+        fraction=0.05 if smoke else 1.0, amp=False, multi_scale=False,
+        project=str(directory.parent), name=directory.name, exist_ok=True, **augmentation,
+    )
+    settings = {
+        "experiment": name, "seed": seed, "model": spec["model"], "initial_weights_sha256": weights_hash,
+        "augmentation": spec["augmentation"], "transforms": [repr(t) for t in transforms],
+        "arguments": args, "dataset": dataset, "torch": torch.__version__, "ultralytics": ultralytics.__version__,
+    }
+    if completed.is_file() and checkpoint.is_file():
+        previous = json.loads(completed.read_text(encoding="utf-8"))
+        if previous["settings"] != settings:
+            raise ValueError(f"Settings differ from completed run {directory}. Choose a new output directory.")
+        print(f"Skipping completed run {name} seed {seed}")
         refresh_excel_log(config, name, smoke)
-        print(f"Finished {name} seed {seed} in {elapsed:.1f}s, peak CUDA allocation {peak_mib} MiB")
+        return False
+
+    if recovery is None:
+        try:
+            directory.mkdir()
+        except FileExistsError as exc:
+            message = "Use Resume to continue from the saved checkpoint." if saved_pause.is_file() else (
+                "Move the incomplete run before retrying."
+            )
+            raise FileExistsError(f"Run directory already exists at {directory}. {message}") from exc
+    else:
+        if recovery["settings"] != settings:
+            raise ValueError(f"Settings differ from the paused run {directory}. Restore its configuration before resuming.")
+        atomic_write(directory / "results.csv", lambda stream: stream.write(recovery["results"]))
+        atomic_write(checkpoint, lambda stream: stream.write(recovery["best"]))
+
+    atomic_json(directory / "worker.json", job_id)
+    torch.manual_seed(seed)
+    model = YOLO(str(saved_pause) if recovery else source, task="detect")
+    elapsed_before = recovery["elapsed"] if recovery else 0.0
+
+    def on_train_start(trainer):
+        trainer.train_time_start -= elapsed_before
+        if device != "cpu":
+            torch.cuda.reset_peak_memory_stats(trainer.device)
+
+    model.add_callback("on_train_start", on_train_start)
+    if not smoke:
+        model.add_callback("on_model_save", partial(
+            save_pause_checkpoint, directory=directory, job_id=job_id, settings=settings, seeds=seeds,
+        ))
+    started = perf_counter()
+    try:
+        if recovery:
+            model.train(trainer=CheckpointTrainer, resume=True, **args, augmentations=transforms)
+        else:
+            model.train(**args, augmentations=transforms)
+    except TrainingPaused:
+        print(f"Paused {name} seed {seed} at epoch {model.trainer.epoch + 1}. Checkpoint saved.", flush=True)
+        return True
+
+    elapsed = elapsed_before + perf_counter() - started
+    peak_mib = torch.cuda.max_memory_allocated(0) / 2**20 if device != "cpu" else None
+    if peak_mib is not None and recovery:
+        peak_mib = max(peak_mib, recovery.get("peak_cuda_mib") or 0)
+    if not checkpoint.is_file():
+        raise RuntimeError(f"Training did not produce {checkpoint}")
+    atomic_json(completed, {"settings": settings, "elapsed_seconds": elapsed, "peak_cuda_mib": peak_mib})
+    saved_pause.unlink(missing_ok=True)
+    refresh_excel_log(config, name, smoke)
+    print(f"Finished {name} seed {seed} in {elapsed:.1f}s, peak CUDA allocation {peak_mib} MiB")
+    return False
