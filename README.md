@@ -307,6 +307,36 @@ Validation selected a confidence threshold of 0.20 and an NMS IoU threshold of 0
 
 The per-seed test metrics are saved locally in `runs/gtsdb/evaluation/E2/seed-*/metrics.json`. The generated tables and plots are in `runs/gtsdb/report/E2-seeds-42_123_2026/`.
 
+### Experiment 5 revised results
+
+E5-revised fine-tuned COCO-pretrained YOLO11n with the `enhanced-no-fog` augmentation (brightness, contrast, blur, and geometry) at 1280 px, using `configs/experiments-revised-final.toml`. All three seeds stopped early under the 30-epoch patience.
+
+| Seed | Epochs run | Peak validation epoch | Peak validation mAP50–95 | Training time (h) |
+| --- | ---: | ---: | ---: | ---: |
+| 42 | 198 | 168 | 87.30% | 2.61 |
+| 123 | 116 | 86 | 85.43% | 1.25 |
+| 2026 | 170 | 140 | 86.87% | 1.83 |
+
+Peak validation mAP50–95 averaged **86.53%**. Clean test mAP50–95 averaged **89.25%** with a sample standard deviation of **0.32 percentage points**.
+
+| Seed | Test mAP50 | Test mAP50–95 | Tuned small-sign recall | p95 latency (ms) | Checkpoint (MiB) |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 42 | 98.68% | 89.48% | 96.67% | 22.74 | 5.32 |
+| 123 | 99.02% | 88.89% | 95.00% | 15.27 | 5.31 |
+| 2026 | 98.83% | 89.39% | 95.83% | 14.64 | 5.31 |
+| **Mean** | **98.85%** | **89.25%** | **95.83%** | **17.55** | **5.31** |
+
+Validation selected an NMS IoU threshold of 0.45 for all three seeds, with a confidence threshold of 0.25 for seed 42 and 0.50 for seeds 123 and 2026. Mean test F1 was 96.23% at the default thresholds and 97.53% at the tuned thresholds. The latency benchmark used PyTorch FP32, batch size 1, 10 warm-up images, and 100 timed images per seed on an NVIDIA GeForce RTX 5070 Laptop GPU. Each checkpoint had 2,590,620 model parameters.
+
+| Synthetic test condition | Mean mAP50–95 | Drop from clean (percentage points) |
+| --- | ---: | ---: |
+| Reduced brightness | 67.74% | 21.51 |
+| Gaussian blur | 84.75% | 4.50 |
+| Fog | 56.03% | 33.22 |
+| Rain | 88.36% | 0.89 |
+
+Fog and rain were held out from training. The per-seed test metrics are saved locally in `runs/gtsdb-revised-final/evaluation/E5-revised/seed-*/metrics.json`. The generated tables and plots are in `runs/gtsdb-revised-final/report/E5-revised-seeds-42_123_2026/`.
+
 ## Run inference
 
 From the repository root, replace `C:/path/to/image.jpg` with a local image or video path. The examples save annotated outputs under `runs/predict/`.
