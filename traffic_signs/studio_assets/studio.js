@@ -10,60 +10,62 @@ let followActive = true;
 let starting = false;
 let controlling = false;
 
-const themeButton = element("studio-theme");
-const themeKey = "traffic-signs-studio-theme";
-const telemetry = element("gpu-telemetry");
-const telemetryTrack = telemetry.parentElement;
-const telemetryWindow = telemetryTrack.parentElement;
-const tickerPause = element("pause-ticker");
+const telemetryTrack = element("gpu-telemetry").parentElement;
 
-const tickerResize = new ResizeObserver(() => {
-    if (!tickerPause.offsetWidth) return;
-    const groupWidth = telemetry.getBoundingClientRect().width;
-    const windowWidth = telemetryWindow.getBoundingClientRect().width;
-    const groupCount = 1 + Math.ceil(windowWidth / groupWidth);
-    while (telemetryTrack.children.length < groupCount) {
-        const copy = telemetry.cloneNode(true);
-        copy.removeAttribute("id");
-        copy.classList.add("telemetry-copy");
-        copy.setAttribute("aria-hidden", "true");
-        for (const field of copy.children) field.removeAttribute("id");
-        telemetryTrack.append(copy);
+function initializeTicker() {
+    const telemetry = element("gpu-telemetry");
+    const telemetryWindow = telemetryTrack.parentElement;
+    const tickerPause = element("pause-ticker");
+
+    const tickerResize = new ResizeObserver(() => {
+        if (!tickerPause.offsetWidth) return;
+        const groupWidth = telemetry.getBoundingClientRect().width;
+        const windowWidth = telemetryWindow.getBoundingClientRect().width;
+        const groupCount = 1 + Math.ceil(windowWidth / groupWidth);
+        while (telemetryTrack.children.length < groupCount) {
+            const copy = telemetry.cloneNode(true);
+            copy.removeAttribute("id");
+            copy.classList.add("telemetry-copy");
+            copy.setAttribute("aria-hidden", "true");
+            for (const field of copy.children) field.removeAttribute("id");
+            telemetryTrack.append(copy);
+        }
+        while (telemetryTrack.children.length > groupCount) telemetryTrack.lastElementChild.remove();
+        telemetryTrack.style.setProperty("--ticker-shift", -groupWidth + "px");
+    });
+    tickerResize.observe(telemetry);
+    tickerResize.observe(telemetryWindow);
+
+    tickerPause.addEventListener("click", () => {
+        const paused = tickerPause.getAttribute("aria-pressed") === "true";
+        tickerPause.setAttribute("aria-pressed", String(!paused));
+    });
+}
+
+function initializeTheme(redraw) {
+    const themeButton = element("studio-theme");
+    const themeKey = "traffic-signs-studio-theme";
+    function applyTheme(value) {
+        const theme = value === "endfield" ? "endfield" : "studio";
+        document.documentElement.dataset.theme = theme;
+        themeButton.textContent = theme === "endfield" ? "Switch to Studio" : "Switch to Endfield";
     }
-    while (telemetryTrack.children.length > groupCount) telemetryTrack.lastElementChild.remove();
-    telemetryTrack.style.setProperty("--ticker-shift", -groupWidth + "px");
-});
-tickerResize.observe(telemetry);
-tickerResize.observe(telemetryWindow);
-
-tickerPause.addEventListener("click", () => {
-    const paused = tickerPause.getAttribute("aria-pressed") === "true";
-    tickerPause.setAttribute("aria-pressed", String(!paused));
-});
-
-function applyTheme(value) {
-    const theme = value === "endfield" ? "endfield" : "studio";
-    document.documentElement.dataset.theme = theme;
-    themeButton.textContent = theme === "endfield" ? "Switch to Studio" : "Switch to Endfield";
-    const run = snapshot?.runs.find((row) => row.id === shownRun);
-    if (run) renderCharts(run);
-}
-
-try {
-    applyTheme(localStorage.getItem(themeKey));
-} catch {
-    applyTheme("studio");
-}
-
-themeButton.addEventListener("click", () => {
-    const theme = document.documentElement.dataset.theme === "endfield" ? "studio" : "endfield";
-    applyTheme(theme);
     try {
-        localStorage.setItem(themeKey, theme);
+        applyTheme(localStorage.getItem(themeKey));
     } catch {
-        // Switching still works when storage is disabled.
+        applyTheme("studio");
     }
-});
+    themeButton.addEventListener("click", () => {
+        const theme = document.documentElement.dataset.theme === "endfield" ? "studio" : "endfield";
+        applyTheme(theme);
+        try {
+            localStorage.setItem(themeKey, theme);
+        } catch {
+            // Switching still works when storage is disabled.
+        }
+        redraw();
+    });
+}
 
 function duration(seconds) {
     const total = Math.max(0, Math.ceil(seconds));
@@ -108,7 +110,25 @@ function renderStatus(label, active = false, paused = false) {
     for (const group of telemetryTrack.children) group.firstElementChild.textContent = label;
 }
 
+function renderHeader(status) {
+    const paused = Boolean(status.job?.paused);
+    const label = paused ? "Paused" : status.active ? "Training" : status.busy ? "Job active" : "Idle";
+    renderStatus(label, Boolean(status.active && !paused), paused);
+
+    const gpu = status.gpu;
+    const readings = [
+        gpu?.name ?? "GPU telemetry",
+        gpu ? gpu.utilization + "% utilization" : "Unavailable",
+        gpu ? gpu.used_mib + " / " + gpu.total_mib + " MiB" : "",
+        gpu ? gpu.temperature + "°C" : "",
+    ];
+    for (const group of telemetryTrack.children) {
+        for (const [index, reading] of readings.entries()) group.children[index + 1].textContent = reading;
+    }
+}
+
 function render() {
+    renderHeader(snapshot);
     const runs = snapshot.runs;
     const selected = runs.find((run) => run.id === (followActive ? snapshot.active : shownRun)) ??
         runs.find((run) => run.id === shownRun) ?? runs.findLast((run) => !run.reference && run.state === "complete") ??
@@ -122,8 +142,6 @@ function render() {
     choices("seed", seeds, String(selected.seed));
     element("follow").disabled = !snapshot.active || (followActive && snapshot.active === shownRun);
     const paused = Boolean(snapshot.job?.paused);
-    const label = paused ? "Paused" : snapshot.active ? "Training" : snapshot.busy ? "Job active" : "Idle";
-    renderStatus(label, Boolean(snapshot.active && !paused), paused);
     const pendingSeeds = experimentRuns.some((run) => run.state === "pending");
     element("start").disabled = starting || selected.reference || Boolean(snapshot.start_block) || !pendingSeeds;
     const canControl = snapshot.job && snapshot.job.controllable !== false;
@@ -133,17 +151,6 @@ function render() {
     const startNote = selected.pilot ? "Manage this experiment from the pilot Training Studio on port 8768." :
         selected.reference ? "Start this experiment from the original Training Studio." : snapshot.start_block;
     text("start-note", startNote ?? (pendingSeeds ? "Training stops after the configured seeds finish." : "Select an experiment with pending seeds."));
-
-    const gpu = snapshot.gpu;
-    const readings = [
-        gpu?.name ?? "GPU telemetry",
-        gpu ? gpu.utilization + "% utilization" : "Unavailable",
-        gpu ? gpu.used_mib + " / " + gpu.total_mib + " MiB" : "",
-        gpu ? gpu.temperature + "°C" : "",
-    ];
-    for (const group of telemetryTrack.children) {
-        for (const [index, reading] of readings.entries()) group.children[index + 1].textContent = reading;
-    }
 
     text("model", selected.model.split("/").at(-1));
     text("augmentation", selected.augmentation);
@@ -163,7 +170,7 @@ function render() {
     const completed = runs.filter((run) => run.state === "complete").length;
     const epoch = progress?.epoch ?? latest?.epoch ?? 0;
     const epochs = progress?.epochs ?? selected.epochs;
-    text("run-title", selected.experiment + " · Seed " + selected.seed);
+    text("run-title", runLabel(selected));
     const runState = selected.reference && selected.state === "incomplete" ? "Incomplete" : states[selected.state];
     text("run-caption", runState + " · " + completed + " of " + runs.length + " runs complete");
     text("epoch-count", epoch + " / " + epochs);
@@ -214,14 +221,27 @@ function renderCharts(run) {
     const theme = getComputedStyle(document.documentElement);
     const color = (name) => theme.getPropertyValue(name).trim();
     const primary = color("--indigo");
-    drawChart("loss-chart", run.history, [["training_loss", primary], ["validation_loss", color("--rose")]], false);
-    drawChart("map-chart", run.history, [["map50", primary], ["map50_95", color("--green")]], true);
+    const dash = document.documentElement.dataset.theme === "endfield" ? [5, 3] : [];
+    drawChart("loss-chart", [
+        chartSeries(run.history, "training_loss", primary),
+        chartSeries(run.history, "validation_loss", color("--rose"), dash),
+    ], false);
+    drawChart("map-chart", [
+        chartSeries(run.history, "map50", primary),
+        chartSeries(run.history, "map50_95", color("--green"), dash),
+    ], true);
 }
 
-function drawChart(id, history, series, isPercentage) {
+function chartSeries(history, key, color, dash = []) {
+    const points = history.filter((row) => Number.isFinite(row[key])).map((row) => [row.epoch, row[key]]);
+    return { points, color, dash };
+}
+
+function drawChart(id, series, isPercentage, showEmpty = false) {
     const canvas = element(id);
-    canvas.hidden = history.length === 0;
-    canvas.nextElementSibling.hidden = !canvas.hidden;
+    const points = series.flatMap((line) => line.points);
+    canvas.hidden = !showEmpty && points.length === 0;
+    canvas.nextElementSibling.hidden = points.length > 0;
     if (canvas.hidden || !canvas.clientWidth) return;
     const width = canvas.clientWidth;
     const height = canvas.clientHeight;
@@ -237,10 +257,11 @@ function drawChart(id, history, series, isPercentage) {
     const right = width - 12;
     const top = 12;
     const bottom = height - 24;
-    const peak = Math.max(0.01, ...series.flatMap(([key]) => history.map((row) => row[key])));
+    const peak = Math.max(0.01, ...points.map(([, value]) => value));
     const scale = isPercentage ? 1 : peak;
-    const first = history[0].epoch;
-    const last = history.at(-1).epoch;
+    const epochs = points.map(([epoch]) => epoch);
+    const first = Math.min(...epochs);
+    const last = Math.max(...epochs);
     const x = (epoch) => left + (epoch - first) * (right - left) / Math.max(1, last - first);
     const y = (value) => bottom - value * (bottom - top) / scale;
     context.fillStyle = theme.getPropertyValue("--muted").trim();
@@ -249,13 +270,16 @@ function drawChart(id, history, series, isPercentage) {
     context.textBaseline = "middle";
     for (let row = 0; row <= 4; row += 1) {
         const value = scale * row / 4;
-        const height = y(value);
-        context.fillText(isPercentage ? Math.round(value * 100) + "%" : format(value, peak < 1 ? 2 : 1), left - 8, height);
+        const gridY = y(value);
+        if (points.length) {
+            context.fillText(isPercentage ? Math.round(value * 100) + "%" : format(value, peak < 1 ? 2 : 1), left - 8, gridY);
+        }
         context.beginPath();
-        context.moveTo(left, height);
-        context.lineTo(right, height);
+        context.moveTo(left, gridY);
+        context.lineTo(right, gridY);
         context.stroke();
     }
+    if (!points.length) return;
     context.textBaseline = "top";
     context.textAlign = "left";
     context.fillText("Epoch " + first, left, bottom + 8);
@@ -263,30 +287,40 @@ function drawChart(id, history, series, isPercentage) {
         context.textAlign = "right";
         context.fillText(String(last), right, bottom + 8);
     }
-    for (const [index, [key, color]] of series.entries()) {
+    for (const { points: line, color, dash } of series) {
+        if (!line.length) continue;
         context.strokeStyle = color;
         context.fillStyle = color;
         context.lineWidth = 2;
-        context.setLineDash(isEndfield && index === 1 ? [5, 3] : []);
+        context.setLineDash(dash);
         context.beginPath();
-        if (history.length === 1) {
-            context.arc(left, y(history[0][key]), 3, 0, Math.PI * 2);
+        if (line.length === 1) {
+            const [epoch, value] = line[0];
+            context.arc(x(epoch), y(value), 3, 0, Math.PI * 2);
             context.fill();
             continue;
         }
-        for (const [index, row] of history.entries()) {
-            if (index === 0) context.moveTo(x(row.epoch), y(row[key]));
-            else context.lineTo(x(row.epoch), y(row[key]));
+        for (const [index, [epoch, value]] of line.entries()) {
+            if (index === 0) context.moveTo(x(epoch), y(value));
+            else context.lineTo(x(epoch), y(value));
         }
         context.stroke();
     }
     context.setLineDash([]);
 }
 
-async function fetchStatus() {
+function runLabel(run) {
+    return run.experiment + " · Seed " + run.seed;
+}
+
+async function loadStudioStatus() {
     const response = await fetch("/api/status", { signal: AbortSignal.timeout(7000) });
     if (!response.ok) throw new Error("Cannot read training status.");
-    snapshot = await response.json();
+    return response.json();
+}
+
+async function fetchStatus() {
+    snapshot = await loadStudioStatus();
     text("connection", "");
     render();
 }
@@ -302,50 +336,6 @@ async function refresh() {
         window.setTimeout(refresh, 4000);
     }
 }
-
-element("experiment").addEventListener("change", () => {
-    followActive = false;
-    const selected = snapshot.runs.filter((run) => run.experiment === element("experiment").value);
-    shownRun = (selected.find((run) => String(run.seed) === element("seed").value) ?? selected[0]).id;
-    render();
-});
-element("seed").addEventListener("change", () => {
-    followActive = false;
-    shownRun = element("experiment").value + "-" + element("seed").value;
-    render();
-});
-element("follow").addEventListener("click", () => {
-    followActive = true;
-    render();
-});
-element("copy").addEventListener("click", async () => {
-    try {
-        await navigator.clipboard.writeText(element("log").textContent);
-        text("copy", "Copied");
-    } catch {
-        text("copy", "Copy unavailable");
-    }
-    window.setTimeout(() => text("copy", "Copy log"), 1800);
-});
-element("start").addEventListener("click", async () => {
-    starting = true;
-    element("start").disabled = true;
-    text("start-note", "Starting the selected experiment…");
-    try {
-        const response = await fetch("/api/start", {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ run: shownRun }),
-        });
-        const result = await response.json();
-        text("start-note", result.message);
-        if (response.ok) followActive = true;
-    } catch {
-        text("start-note", "Could not reach the local server.");
-    } finally {
-        starting = false;
-    }
-});
 
 async function controlTraining(action) {
     const job = snapshot?.job;
@@ -373,12 +363,66 @@ async function controlTraining(action) {
     }
 }
 
-for (const action of ["pause", "resume", "stop"]) {
-    element(action).addEventListener("click", () => controlTraining(action));
+function initializeStudio() {
+    initializeTheme(() => {
+        const run = snapshot?.runs.find((row) => row.id === shownRun);
+        if (run) renderCharts(run);
+    });
+
+    element("experiment").addEventListener("change", () => {
+        followActive = false;
+        const selected = snapshot.runs.filter((run) => run.experiment === element("experiment").value);
+        shownRun = (selected.find((run) => String(run.seed) === element("seed").value) ?? selected[0]).id;
+        render();
+    });
+    element("seed").addEventListener("change", () => {
+        followActive = false;
+        shownRun = element("experiment").value + "-" + element("seed").value;
+        render();
+    });
+    element("follow").addEventListener("click", () => {
+        followActive = true;
+        render();
+    });
+    element("copy").addEventListener("click", async () => {
+        try {
+            await navigator.clipboard.writeText(element("log").textContent);
+            text("copy", "Copied");
+        } catch {
+            text("copy", "Copy unavailable");
+        }
+        window.setTimeout(() => text("copy", "Copy log"), 1800);
+    });
+    element("start").addEventListener("click", async () => {
+        starting = true;
+        element("start").disabled = true;
+        text("start-note", "Starting the selected experiment…");
+        try {
+            const response = await fetch("/api/start", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ run: shownRun }),
+            });
+            const result = await response.json();
+            text("start-note", result.message);
+            if (response.ok) followActive = true;
+        } catch {
+            text("start-note", "Could not reach the local server.");
+        } finally {
+            starting = false;
+        }
+    });
+
+    for (const action of ["pause", "resume", "stop"]) {
+        element(action).addEventListener("click", () => controlTraining(action));
+    }
+
+    new ResizeObserver(() => {
+        const run = snapshot?.runs.find((row) => row.id === shownRun);
+        if (run) renderCharts(run);
+    }).observe(document.querySelector(".charts"));
+    refresh();
 }
 
-new ResizeObserver(() => {
-    const run = snapshot?.runs.find((row) => row.id === shownRun);
-    if (run) renderCharts(run);
-}).observe(document.querySelector(".charts"));
-refresh();
+initializeTicker();
+if (element("experiment")) initializeStudio();
