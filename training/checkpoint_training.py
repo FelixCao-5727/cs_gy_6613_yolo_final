@@ -1,5 +1,8 @@
-"""Save and restore a paused Ultralytics run at an epoch boundary."""
+"""Restore training from a Pause checkpoint or the last Ultralytics checkpoint."""
 
+import csv
+import io
+import os
 import time
 
 import torch
@@ -11,6 +14,34 @@ from .recovery import atomic_write, pause_request, paused_checkpoint, read_json
 
 class TrainingPaused(Exception):
     """Return control to the pipeline without finalizing the seed."""
+
+
+def load_resume_state(path):
+    checkpoint = torch.load(path, map_location="cpu", weights_only=False)
+    if checkpoint.get("optimizer") is None or checkpoint.get("epoch", -1) < 0:
+        raise ValueError(f"{path} has no resumable optimizer and epoch state.")
+    saved_epoch = checkpoint["epoch"] + 1
+    if saved_epoch >= checkpoint["train_args"]["epochs"]:
+        raise ValueError(f"{path} already reached the configured epoch limit.")
+    if "studio" in checkpoint:
+        state = checkpoint["studio"]
+        del state["model"]  # The trainer reloads the tensors when it initializes.
+    else:
+        results = checkpoint["train_results"]
+        if results.get("epoch") != list(range(1, saved_epoch + 1)):
+            raise ValueError(f"{path} does not contain a complete history through epoch {saved_epoch}.")
+        # A crash can leave results.csv ahead of the last complete checkpoint.
+        csv_text = io.StringIO()
+        writer = csv.writer(csv_text, lineterminator=os.linesep)
+        writer.writerow(results)
+        writer.writerows([f"{value:.6g}" for value in row] for row in zip(*results.values(), strict=True))
+        state = {
+            "arguments": checkpoint["train_args"],
+            "elapsed": results["time"][-1],
+            "results": csv_text.getvalue().encode("utf-8"),
+        }
+    state["path"] = path
+    return state
 
 
 def save_pause_checkpoint(trainer, directory, job_id, settings, seeds):
@@ -42,6 +73,14 @@ def save_pause_checkpoint(trainer, directory, job_id, settings, seeds):
 class CheckpointTrainer(DetectionTrainer):
     def resume_training(self, checkpoint):
         super().resume_training(checkpoint)
-        state = checkpoint["studio"]
-        unwrap_model(self.model).load_state_dict(state["model"])
-        vars(self.stopper).update(state["stopper"])
+        state = checkpoint.get("studio")
+        if state:
+            unwrap_model(self.model).load_state_dict(state["model"])
+            vars(self.stopper).update(state["stopper"])
+        else:
+            results = checkpoint["train_results"]
+            epochs = results["epoch"]
+            scores = results["metrics/mAP50-95(B)"]
+            self.stopper.best_epoch = max(zip(epochs, scores), key=lambda item: item[1])[0]
+            self.stopper.best_fitness = checkpoint["best_fitness"]
+            self.stopper.possible_stop = self.start_epoch - self.stopper.best_epoch >= self.stopper.patience - 1

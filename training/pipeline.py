@@ -3,7 +3,7 @@ from functools import partial
 from time import perf_counter
 
 from project_runtime import file_sha256, project_path
-from .recovery import atomic_json, atomic_write, paused_checkpoint, worker_id
+from .recovery import atomic_json, atomic_write, paused_checkpoint, resume_checkpoint, worker_id
 
 
 def select_runs(config, experiments, seeds):
@@ -59,18 +59,27 @@ def augmentation_options(profile):
 
 def train(config, runs, device, smoke=False, resume_seed=None):
     import psutil
-    import torch
     from filelock import FileLock
 
     job_id = worker_id(psutil.Process())
     recovery = None
     if resume_seed is not None:
+        from .checkpoint_training import load_resume_state
+
         name, _, spec = runs[0]
-        path = paused_checkpoint(run_dir(config, name, resume_seed))
-        recovery = torch.load(path, map_location="cpu", weights_only=False)["studio"]
-        del recovery["model"]  # The resumed trainer loads these tensors from disk.
-        runs = [(name, seed, spec) for seed in recovery["seeds"]]
-        device = recovery["settings"]["arguments"]["device"]
+        directory = run_dir(config, name, resume_seed)
+        path = resume_checkpoint(directory)
+        if path is None:
+            raise FileNotFoundError(f"No resumable checkpoint found in {directory}.")
+        recovery = load_resume_state(path)
+        if "settings" in recovery:
+            runs = [(name, seed, spec) for seed in recovery["seeds"]]
+            device = recovery["settings"]["arguments"]["device"]
+        else:
+            seeds = [seed for _, seed, _ in runs]
+            remaining = seeds[seeds.index(resume_seed):] if resume_seed in seeds else [resume_seed]
+            runs = [(name, seed, spec) for seed in remaining]
+            device = str(recovery["arguments"]["device"])
 
     root = project_path(config["data"]["prepared"])
     metadata = root / "dataset.json"
@@ -139,19 +148,31 @@ def train_seed(config, run, device, smoke, job_id, seeds, dataset, recovery):
         try:
             directory.mkdir()
         except FileExistsError as exc:
-            message = "Use Resume to continue from the saved checkpoint." if saved_pause.is_file() else (
+            message = "Use Resume to continue from the saved checkpoint." if resume_checkpoint(directory) else (
                 "Move the incomplete run before retrying."
             )
             raise FileExistsError(f"Run directory already exists at {directory}. {message}") from exc
     else:
-        if recovery["settings"] != settings:
+        if "settings" in recovery and recovery["settings"] != settings:
             raise ValueError(f"Settings differ from the paused run {directory}. Restore its configuration before resuming.")
-        atomic_write(directory / "results.csv", lambda stream: stream.write(recovery["results"]))
-        atomic_write(checkpoint, lambda stream: stream.write(recovery["best"]))
+        if "arguments" in recovery:
+            previous = recovery["arguments"]
+            different = [key for key, value in args.items() if previous.get(key) != value]
+            if [repr(t) for t in previous.get("augmentations") or []] != settings["transforms"]:
+                different.append("augmentations")
+            if previous["model"] not in {source, str(saved_pause), str(saved_pause.with_name("last.pt"))}:
+                different.append("model")
+            if different:
+                raise ValueError(f"Checkpoint settings differ for {', '.join(different)}. Restore the run configuration.")
+        history_path = directory / "results.csv"
+        if not history_path.is_file() or history_path.read_bytes() != recovery["results"]:
+            atomic_write(history_path, lambda stream: stream.write(recovery["results"]))
+        if "best" in recovery:
+            atomic_write(checkpoint, lambda stream: stream.write(recovery["best"]))
 
     atomic_json(directory / "worker.json", job_id)
     torch.manual_seed(seed)
-    model = YOLO(str(saved_pause) if recovery else source, task="detect")
+    model = YOLO(str(recovery["path"]) if recovery else source, task="detect")
     elapsed_before = recovery["elapsed"] if recovery else 0.0
 
     def on_train_start(trainer):

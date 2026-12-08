@@ -6,10 +6,13 @@ prepared = "data/processed/gtsdb"
 split_seed = 42
 validation_images = 120
 
-[studio]
-reference_config = "configs/experiments.toml"
-reference_experiments = ["E1", "E2", "E3", "E4", "E5"]
-pilot_config = "configs/experiments-revised.toml"
+[[studio.history]]
+config = "configs/experiments.toml"
+experiments = ["E1", "E2", "E3", "E4", "E5"]
+
+[[studio.history]]
+config = "configs/experiments-revised.toml"
+label = "pilot"
 
 [training]
 seeds = [42, 123, 2026]

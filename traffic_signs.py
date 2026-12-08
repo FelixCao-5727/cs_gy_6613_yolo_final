@@ -9,12 +9,15 @@ from training import select_runs, select_training_runs
 
 def main():
     parser = argparse.ArgumentParser(description="Traffic sign training and evaluation pipeline")
-    parser.add_argument("--config", default=DEFAULT_CONFIG, help="Experiment TOML file")
+    parser.add_argument("--config", help="Experiment TOML file")
     commands = parser.add_subparsers(dest="stage", required=True)
     commands.add_parser("download", help="Download the official GTSDB archive")
     commands.add_parser("prepare", help="Convert the configured local archive into YOLO format")
     studio_parser = commands.add_parser("studio", help="Serve the local model training dashboard")
-    studio_parser.add_argument("--port", type=int, default=8765, help="Local HTTP port")
+    studio_parser.add_argument(
+        "--port", type=int,
+        help="Local HTTP port. Defaults to 8769 with a free-port fallback. Use 0 for any free port.",
+    )
     baseline_parser = commands.add_parser("baseline", help="Predict on validation images with COCO YOLOv8n")
     baseline_parser.add_argument("--device", help="GPU index or cpu")
     for stage, help_text in (
@@ -33,15 +36,18 @@ def main():
             command.add_argument("--device", help="GPU index or cpu")
         if stage == "train":
             command.add_argument("--smoke", action="store_true", help="One epoch on 5%% of training data, in a separate directory")
-            command.add_argument("--resume", type=int, metavar="SEED", help="Continue the experiment from this seed's pause checkpoint")
+            command.add_argument("--resume", type=int, metavar="SEED", help="Continue the experiment from this seed's saved checkpoint")
         if stage == "export-excel":
             command.add_argument("--smoke", action="store_true", help="Export the smoke-test logs")
     args = parser.parse_args()
-    config = load_config(args.config)
+    config_path = args.config or (
+        DEFAULT_CONFIG.with_name("experiments-revised-final.toml") if args.stage == "studio" else DEFAULT_CONFIG
+    )
+    config = load_config(config_path)
     if args.stage == "studio":
         from studio import serve
 
-        serve(args.config, config, args.port)
+        serve(config_path, config, args.port)
         return
 
     configure_runtime()

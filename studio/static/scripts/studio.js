@@ -9,8 +9,14 @@ let shownRun;
 let followActive = true;
 let starting = false;
 let controlling = false;
+let pauseRequestPending = false;
 
 const telemetryTrack = element("gpu-telemetry").parentElement;
+const headerCode = document.querySelector(".header-code");
+const savedCountdownMs = 5000;
+let lastCheckpointId;
+let savedCountdownEnd = 0;
+let tickerStatusTimer;
 
 function initializeTicker() {
     const telemetry = element("gpu-telemetry");
@@ -48,7 +54,7 @@ function initializeTheme(redraw) {
     function applyTheme(value) {
         const theme = value === "endfield" ? "endfield" : "studio";
         document.documentElement.dataset.theme = theme;
-        themeButton.textContent = theme === "endfield" ? "Switch to Studio" : "Switch to Endfield";
+        themeButton.textContent = theme === "endfield" ? "Studio UI" : "Switch to Endfield";
     }
     try {
         applyTheme(localStorage.getItem(themeKey));
@@ -102,28 +108,52 @@ function experimentLabel(name, runs, activeExperiment) {
     return name + (seeds.some((run) => run.state !== "pending") ? " · Ran" : " · Not run");
 }
 
-function renderStatus(label, { active = false, paused = false, eta = "" } = {}) {
-    const status = element("job-status");
-    status.textContent = label;
-    status.dataset.active = active;
-    status.dataset.paused = paused;
+function renderStatus(label, { eta = "", saving = false, checkpoint = null, training = false } = {}) {
+    headerCode.dataset.training = String(training);
+    if (checkpoint && checkpoint.id !== lastCheckpointId) {
+        lastCheckpointId = checkpoint.id;
+        const age = Date.now() - checkpoint.checkpoint_saved_at * 1000;
+        if (telemetryTrack.dataset.saving === "true" || (age >= 0 && age <= savedCountdownMs)) {
+            savedCountdownEnd = performance.now() + savedCountdownMs;
+        } else {
+            savedCountdownEnd = 0;
+        }
+    }
+    telemetryTrack.dataset.saving = String(saving);
     for (const group of telemetryTrack.children) {
-        group.firstElementChild.textContent = label;
         group.querySelector(".telemetry-eta").textContent = eta;
     }
+    window.clearTimeout(tickerStatusTimer);
+    function updateTickerStatus() {
+        const remaining = checkpoint ? savedCountdownEnd - performance.now() : 0;
+        const seconds = Math.ceil(remaining / 1000);
+        const message = saving ? "SAVING...DO NOT CLOSE" :
+            seconds > 0 ? `SAVED. RETURN TO IDLE IN ${seconds}S` :
+            checkpoint ? "Idle" : label;
+        headerCode.hidden = message === "Idle";
+        for (const group of telemetryTrack.children) {
+            const indicator = group.firstElementChild;
+            if (indicator.textContent !== message) indicator.textContent = message;
+        }
+        if (seconds > 0) tickerStatusTimer = window.setTimeout(updateTickerStatus, remaining - (seconds - 1) * 1000);
+    }
+    updateTickerStatus();
 }
 
 function renderHeader(status) {
     const paused = Boolean(status.job?.paused);
-    const label = paused ? "Paused" : status.job?.pausing ? "Pausing" :
+    const checkpoint = status.job?.checkpoint && !status.job.interrupted ? status.job : null;
+    const saving = Boolean(status.job && !paused && (status.job.pausing || pauseRequestPending));
+    const label = status.job?.interrupted ? "Interrupted" : paused ? "Paused" : status.job?.pausing ? "Pausing" :
         status.active ? "Training" : status.busy ? "Job active" : "Idle";
-    const experiment = status.job?.experiment_label ?? status.job?.experiment;
+    const experiment = status.job?.experiment;
     const run = status.runs.find((run) => run.id === status.active) ??
         status.runs.find((run) => run.experiment === experiment);
     const remaining = run?.timing?.experiment_left;
     const eta = remaining != null ? "Est. total time · " + estimatedTime(remaining) :
         status.busy ? "Est. total time unavailable" : "";
-    renderStatus(label, { active: Boolean(status.active && !paused), paused, eta });
+    const training = Boolean(status.job && status.active && status.busy && !paused);
+    renderStatus(label, { eta, saving, checkpoint, training });
 
     const gpu = status.gpu;
     const readings = [
@@ -148,22 +178,21 @@ function render() {
     const experimentRuns = runs.filter((run) => run.experiment === selected.experiment);
     const seeds = experimentRuns.map((run) => String(run.seed));
     choices("experiment", [...new Set(runs.map((run) => run.experiment))], selected.experiment,
-        (name) => experimentLabel(name, runs, snapshot.job?.experiment_label ?? snapshot.job?.experiment));
+        (name) => experimentLabel(name, runs, snapshot.job?.experiment));
     choices("seed", seeds, String(selected.seed));
     element("follow").disabled = !snapshot.active || (followActive && snapshot.active === shownRun);
     const paused = Boolean(snapshot.job?.paused);
     const pendingSeeds = experimentRuns.some((run) => run.state === "pending");
     element("start").disabled = starting || selected.reference || Boolean(snapshot.start_block) || !pendingSeeds;
-    const canControl = snapshot.job && snapshot.job.controllable !== false;
+    const canControl = Boolean(snapshot.job);
     const pausing = Boolean(snapshot.job?.pausing);
     const checkpoint = Boolean(snapshot.job?.checkpoint);
     element("pause").disabled = controlling || !canControl || paused || pausing || !snapshot.job?.pause_available;
     element("resume").disabled = controlling || !canControl || !paused;
     element("stop").disabled = controlling || !canControl || checkpoint;
-    const startNote = selected.pilot ? "Manage this experiment from the pilot Training Studio on port 8768." :
-        selected.reference ? "Start this experiment from the original Training Studio." : snapshot.start_block;
-    const pauseNote = checkpoint ? "Checkpoint saved. You can restart the computer now." +
-        (canControl ? "" : " Resume it from the pilot Training Studio on port 8768.") :
+    const startNote = selected.reference ? "Viewing saved results for this experiment." : snapshot.start_block;
+    const pauseNote = snapshot.job?.interrupted ? "Training was interrupted. Resume from the last saved epoch." :
+        checkpoint ? "Checkpoint saved. You can restart the computer now." :
         pausing ? "Waiting for the current epoch and checkpoint to finish." :
         paused ? "This job is paused in memory." :
         canControl && snapshot.active && !snapshot.job.pause_available ? "Checkpoint pause is unavailable for this running process." : "";
@@ -357,12 +386,13 @@ async function refresh() {
 
 async function controlTraining(action) {
     const job = snapshot?.job;
-    if (!job || job.controllable === false || controlling) return;
+    if (!job || controlling) return;
     if (action === "stop") {
         const experiment = job.experiment ? " " + job.experiment : " the current experiment";
         if (!window.confirm("Stop" + experiment + "? The current epoch may be lost. Saved checkpoints remain available.")) return;
     }
     controlling = true;
+    pauseRequestPending = action === "pause";
     render();
     try {
         const response = await fetch("/api/" + action, {
@@ -376,6 +406,7 @@ async function controlTraining(action) {
     } catch {
         text("connection", "Could not update training. Check the current job status.");
     } finally {
+        pauseRequestPending = false;
         controlling = false;
         render();
     }

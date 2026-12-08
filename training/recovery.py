@@ -3,6 +3,7 @@
 import json
 import os
 from tempfile import NamedTemporaryFile
+from zipfile import is_zipfile
 
 
 def read_json(path):
@@ -42,3 +43,16 @@ def pause_request(directory):
 
 def paused_checkpoint(directory):
     return directory / "weights" / "paused.pt"
+
+
+def resume_checkpoint(directory):
+    paused = paused_checkpoint(directory)
+    last = paused.with_name("last.pt")
+    saved_pause = paused.is_file()
+    if is_zipfile(last) and is_zipfile(last.with_name("best.pt")):
+        try:
+            if not saved_pause or last.stat().st_mtime_ns > paused.stat().st_mtime_ns:
+                return last
+        except FileNotFoundError:
+            return paused if paused.is_file() else None
+    return paused if saved_pause else None
