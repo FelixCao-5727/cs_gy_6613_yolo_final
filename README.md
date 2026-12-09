@@ -27,6 +27,8 @@ uv run --locked python -m traffic_signs studio
 
 Open the address printed in PowerShell. Studio tries port 8769 first and requests a free port if it is occupied or reserved by Windows. The default configuration runs **E4-revised** and **E5-revised**. The dashboard and **Graph viewer** also display locally available E1–E5 and pilot results. To operate Studio with another experiment plan, pass `--config` before `studio`.
 
+The GPU-labeled **E4-revised** and **E5-revised** entries show published curves and benchmarks from the checked-in results bundles. Entries without a GPU label show local training. Graph viewer lists the paper runs first, including the matched RTX 5070 results when their bundles are available.
+
 To request a free port every time, add `--port 0`. To require a specific port, pass its number with `--port`.
 
 ### Train and recover a run
@@ -122,7 +124,7 @@ uv run --locked python -m traffic_signs --config $revised report
 
 The report writes per-seed metrics, summary statistics, and matched E4/E5 mAP differences to `runs/gtsdb-revised-final/report/`. The `results.xlsx` workbook in each experiment's training folder contains epoch timing and test benchmarks.
 
-Final **E4-revised** (not the 60-epoch pilot) results are available for seeds 42, 123, and 2026. Clean test mAP@50–95 averaged 0.8805 (sample SD 0.0069); see the [per-seed results and evaluation artifacts](docs/results/e4-revised/README.md).
+The final **E4-revised (RTX 4060)** results cover seeds 42, 123, and 2026. Clean test mAP@50–95 averaged 0.8805 with a sample standard deviation of 0.0069. See the [RTX 4060 results bundle](docs/results/e4-revised/README.md).
 
 ### Original GTSDB experiments
 

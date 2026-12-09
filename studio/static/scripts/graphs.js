@@ -1,6 +1,7 @@
 const runList = element("graph-runs");
 const curveSelect = element("graph-curve");
 const selectedRuns = new Set();
+const paperExperiments = ["E1", "E2", "E3", "E4-revised (RTX 5070)", "E5-revised (RTX 5070)"];
 const curveDashes = [[], [6, 3], [2, 3], [8, 3, 2, 3], [10, 5], [3, 2, 3, 5]];
 let graphRuns = [];
 let runListKey;
@@ -8,7 +9,7 @@ let legendKey;
 let comparisonDataKey;
 
 function renderRunList() {
-    const key = JSON.stringify(graphRuns.map((run) => run.id));
+    const key = JSON.stringify(graphRuns.map((run) => [run.id, run.epochs]));
     if (key === runListKey) return;
     runListKey = key;
 
@@ -19,7 +20,8 @@ function renderRunList() {
             const legend = document.createElement("legend");
             legend.textContent = run.experiment;
             group.append(legend);
-            groups.set(run.experiment, group);
+            const rank = run.epochs === 200 ? paperExperiments.indexOf(run.experiment) : -1;
+            groups.set(run.experiment, { group, order: rank === -1 ? paperExperiments.length : rank });
         }
         const checkbox = document.createElement("input");
         checkbox.type = "checkbox";
@@ -28,9 +30,10 @@ function renderRunList() {
         checkbox.autocomplete = "off";
         const label = document.createElement("label");
         label.append(checkbox, "Seed " + run.seed);
-        groups.get(run.experiment).append(label);
+        groups.get(run.experiment).group.append(label);
     }
-    runList.replaceChildren(...groups.values());
+    const orderedGroups = [...groups.values()].sort((first, second) => first.order - second.order);
+    runList.replaceChildren(...orderedGroups.map(({ group }) => group));
     const empty = element("graph-runs-empty");
     empty.hidden = Boolean(graphRuns.length);
     if (!empty.hidden) empty.textContent = "No test runs are configured.";
