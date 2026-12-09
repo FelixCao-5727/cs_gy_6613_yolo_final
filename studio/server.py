@@ -197,11 +197,13 @@ class Studio:
         self.plans = []
         for entry in config.get("studio", {}).get("history", []):
             path = project_path(entry["config"])
-            if path == self.config_path:
+            bundle = project_path(entry["bundle"]) if "bundle" in entry else None
+            if bundle is None and path == self.config_path:
                 continue
-            archived = load_config(path)
-            self.plans.append((archived, select_runs(archived, entry.get("experiments"), None), entry.get("label"), True))
-        self.plans.append((config, self.plan, None, False))
+            archived = config if path == self.config_path else load_config(path)
+            plan = select_runs(archived, entry.get("experiments"), None)
+            self.plans.append((archived, plan, entry.get("label"), True, bundle))
+        self.plans.append((config, self.plan, None, False, None))
         self.lock = Lock()
         self.process = None
         self.stopped_at = 0.0
@@ -268,15 +270,23 @@ class Studio:
         unfinished = False
         active_candidates = []
         recovery_candidates = []
-        for config, plan, tag, reference in self.plans:
+        for config, plan, tag, reference, bundle in self.plans:
             training = config["training"]
             output = project_path(training["output"])
             for name, seed, spec in plan:
                 directory = run_dir(config, name, seed)
-                history_path = directory / "results.csv"
-                record = read_json(directory / "run.json")
-                complete = bool(record) and (directory / "weights" / "best.pt").is_file()
-                state = "complete" if complete else "incomplete" if directory.is_dir() else "pending"
+                if bundle is not None:
+                    history_path = bundle / "training" / f"seed-{seed}" / "results.csv"
+                    evaluation = bundle / "metrics" / f"seed-{seed}.json"
+                    if not history_path.is_file() or not evaluation.is_file():
+                        continue
+                    state = "complete"
+                else:
+                    history_path = directory / "results.csv"
+                    evaluation = output / "evaluation" / name / f"seed-{seed}" / "metrics.json"
+                    record = read_json(directory / "run.json")
+                    complete = bool(record) and (directory / "weights" / "best.pt").is_file()
+                    state = "complete" if complete else "incomplete" if directory.is_dir() else "pending"
                 label = f"{name} ({tag})" if tag else name
                 row = dict(id=f"{label}-{seed}", experiment=label, seed=seed, model=spec["model"],
                            augmentation=spec["augmentation"], state=state, reference=reference,
@@ -295,7 +305,6 @@ class Studio:
                             recovery_candidates.append((modified_at(path), row, interrupted))
                 if include_details:
                     row["history"] = read_history(history_path)
-                    evaluation = output / "evaluation" / name / f"seed-{seed}" / "metrics.json"
                     row["benchmark"] = read_json(evaluation)
                 runs.append(row)
 

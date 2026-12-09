@@ -1,4 +1,4 @@
-# E4-revised results
+# E4-revised results (RTX 4060 Laptop GPU)
 
 These are the final `E4-revised` runs, not the separate 60-epoch pilot configured in `configs/experiments-revised.toml`. Training used the final config's 200-epoch cap, 30-epoch early-stopping patience, 1280 px inputs, COCO-pretrained YOLOv8n, and the enhanced no-fog augmentation recipe. All three seeds were evaluated on the same 300-image GTSDB test split. Fog and rain were excluded from fine-tuning and included in robustness evaluation.
 
@@ -33,20 +33,4 @@ Robustness values are mAP@50–95 on the indicated corrupted test images. Latenc
 
 ## View the curves in Studio
 
-Run these commands from a fresh checkout. They restore the saved curves and benchmark data to the output paths used by the final config.
-
-```powershell
-$bundle = 'docs/results/e4-revised'
-$output = 'runs/gtsdb-revised-final'
-foreach ($seed in 42, 123, 2026) {
-    $trainingRun = "$output/train/E4-revised/seed-$seed"
-    $evaluationRun = "$output/evaluation/E4-revised/seed-$seed"
-    New-Item -ItemType Directory -Force -Path $trainingRun, $evaluationRun | Out-Null
-    Copy-Item -LiteralPath "$bundle/training/seed-$seed/results.csv" -Destination "$trainingRun/results.csv"
-    Copy-Item -LiteralPath "$bundle/metrics/seed-$seed.json" -Destination "$evaluationRun/metrics.json"
-    Copy-Item -LiteralPath "$bundle/thresholds/seed-$seed.csv" -Destination "$evaluationRun/validation_thresholds.csv"
-}
-uv run --locked python -m traffic_signs --config configs/experiments-revised-final.toml studio
-```
-
-Open **Graph viewer**, check the seeds under **E4-revised**, and select a curve. The archived files provide the saved curves and metrics. Training resumes and model inference require the separately stored checkpoints.
+Start Studio with `uv run --locked python -m traffic_signs studio`. Select **E4-revised (RTX 4060)** on the dashboard or in **Graph viewer**. Studio reads the saved curves and benchmarks directly from this folder. Training resumes and model inference require the separately stored checkpoints.

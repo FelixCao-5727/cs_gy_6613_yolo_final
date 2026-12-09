@@ -33,7 +33,9 @@ Robustness values are mAP@50–95 on the indicated corrupted test images. Latenc
 
 ## View the curves in Studio
 
-Run these commands from a fresh checkout. They restore the saved curves and benchmark data to the output paths used by the final config.
+Start Studio with the default configuration and select **E5-revised (RTX 5070)** on the dashboard or in **Graph viewer**. Studio reads the archive directly from this folder.
+
+For command-line reporting, these commands copy the archived curves and benchmark data to the output paths used by the final config in a fresh checkout.
 
 ```powershell
 $bundle = 'docs/results/e5-revised'
@@ -46,7 +48,6 @@ foreach ($seed in 42, 123, 2026) {
     Copy-Item -LiteralPath "$bundle/metrics/seed-$seed.json" -Destination "$evaluationRun/metrics.json"
     Copy-Item -LiteralPath "$bundle/thresholds/seed-$seed.csv" -Destination "$evaluationRun/validation_thresholds.csv"
 }
-uv run --locked python -m traffic_signs --config configs/experiments-revised-final.toml studio
 ```
 
-Open **Graph viewer**, check the seeds under **E5-revised**, and select a curve. The archived files provide the saved curves and metrics. Training resumes and model inference require the separately stored checkpoints.
+Training resumes and model inference require the separately stored checkpoints.

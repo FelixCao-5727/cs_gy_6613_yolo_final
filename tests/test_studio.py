@@ -214,6 +214,43 @@ class StudioTests(unittest.TestCase):
             self.assertIsNone(status["start_block"])
             self.assertEqual(studio.start("E2-42")[0], HTTPStatus.CONFLICT)
 
+    def test_published_bundle_is_visible_without_creating_a_local_run(self):
+        with TemporaryDirectory() as directory, patch("studio.server.find_training_workers", return_value=[]):
+            root = Path(directory)
+            (root / "dataset.json").write_text('{"images": {"train": 480}}', encoding="utf-8")
+            path = DEFAULT_CONFIG.with_name("experiments-revised-final.toml")
+            config = load_config(path)
+            bundle = root / "archive"
+            entry = next(item for item in config["studio"]["history"] if item.get("bundle") == "docs/results/e5-revised")
+            config["studio"]["history"] = [{**entry, "bundle": bundle}]
+            config["data"]["prepared"] = root
+            config["training"]["output"] = root / "local"
+
+            history = bundle / "training/seed-42/results.csv"
+            history.parent.mkdir(parents=True)
+            history.write_text(
+                "epoch,time,train/box_loss,train/cls_loss,train/dfl_loss,"
+                "val/box_loss,val/cls_loss,val/dfl_loss,metrics/mAP50(B),metrics/mAP50-95(B)\n"
+                "1,10,1,1,1,1,1,1,0.5,0.4\n",
+                encoding="utf-8",
+            )
+            metric = bundle / "metrics/seed-42.json"
+            metric.parent.mkdir()
+            metric.write_text('{"benchmark": {"hardware": "RTX 5070"}}', encoding="utf-8")
+
+            studio = Studio(path, config)
+            with patch.object(studio, "gpu_status", return_value=None):
+                status = studio.snapshot()
+            runs = {run["id"]: run for run in status["runs"]}
+            archived = runs["E5-revised (RTX 5070)-42"]
+            self.assertTrue(archived["reference"])
+            self.assertEqual(archived["state"], "complete")
+            self.assertEqual(archived["history"][0]["epoch"], 1)
+            self.assertEqual(archived["benchmark"]["benchmark"]["hardware"], "RTX 5070")
+            self.assertEqual(runs["E5-revised-42"]["state"], "pending")
+            self.assertIsNone(status["start_block"])
+            self.assertEqual(studio.start(archived["id"])[0], HTTPStatus.CONFLICT)
+
     def test_studio_can_stop_its_run_between_checkpoint_writes(self):
         with TemporaryDirectory() as directory:
             root = Path(directory)
