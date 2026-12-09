@@ -1,0 +1,110 @@
+{
+  "experiment": "E4-revised",
+  "seed": 42,
+  "imgsz": 1280,
+  "evaluation": {
+    "ap_confidence": 0.001,
+    "default_confidence": 0.25,
+    "default_nms_iou": 0.7,
+    "confidence_grid": [
+      0.1,
+      0.2,
+      0.25,
+      0.35,
+      0.5
+    ],
+    "nms_iou_grid": [
+      0.45,
+      0.55,
+      0.65,
+      0.7
+    ],
+    "match_iou": 0.5,
+    "small_sign_pixels": 32,
+    "corruption_seed": 6613,
+    "corruptions": [
+      "brightness",
+      "blur",
+      "fog",
+      "rain"
+    ],
+    "warmup_images": 10,
+    "benchmark_images": 100
+  },
+  "clean": {
+    "map50": 0.9849000369245556,
+    "map50_95": 0.8814648300735612
+  },
+  "validation_selection": {
+    "confidence": 0.5,
+    "nms_iou": 0.45,
+    "precision": 0.9415204678362573,
+    "recall": 0.9096045197740112,
+    "f1": 0.925287356321839,
+    "small_sign_recall": 0.8292682926829268,
+    "small_signs": 82,
+    "true_positives": 161,
+    "false_positives": 10,
+    "false_negatives": 16
+  },
+  "test_operating_points": {
+    "default": {
+      "confidence": 0.25,
+      "nms_iou": 0.7,
+      "precision": 0.9347258485639687,
+      "recall": 0.9916897506925207,
+      "f1": 0.9623655913978495,
+      "small_sign_recall": 0.975,
+      "small_signs": 120,
+      "true_positives": 358,
+      "false_positives": 25,
+      "false_negatives": 3
+    },
+    "tuned": {
+      "confidence": 0.5,
+      "nms_iou": 0.45,
+      "precision": 0.9646739130434783,
+      "recall": 0.9833795013850416,
+      "f1": 0.9739368998628259,
+      "small_sign_recall": 0.9583333333333334,
+      "small_signs": 120,
+      "true_positives": 355,
+      "false_positives": 13,
+      "false_negatives": 6
+    }
+  },
+  "robustness": {
+    "brightness": {
+      "map50": 0.7758957803631126,
+      "map50_95": 0.6485028953701135,
+      "map50_95_drop": 0.23296193470344773
+    },
+    "blur": {
+      "map50": 0.9677785443909579,
+      "map50_95": 0.8459651976727723,
+      "map50_95_drop": 0.035499632400788905
+    },
+    "fog": {
+      "map50": 0.7505465415641099,
+      "map50_95": 0.5595578350522744,
+      "map50_95_drop": 0.32190699502128683
+    },
+    "rain": {
+      "map50": 0.981482680887544,
+      "map50_95": 0.8767078829496043,
+      "map50_95_drop": 0.004756947123956912
+    }
+  },
+  "benchmark": {
+    "mean_ms": 10.927969003096223,
+    "p95_ms": 12.832235038513316,
+    "fps": 91.5083122688827,
+    "timed_images": 100,
+    "hardware": "NVIDIA GeForce RTX 5070 Laptop GPU",
+    "device": "0",
+    "backend": "PyTorch",
+    "precision": "FP32",
+    "parameters": 3011628,
+    "checkpoint_bytes": 6340906
+  }
+}
