@@ -37,6 +37,18 @@ class StudioTests(unittest.TestCase):
                         serve(DEFAULT_CONFIG, config, port=8769)
                     bind.assert_called_once()
 
+    def test_browser_opens_the_port_assigned_to_studio(self):
+        config = load_config(DEFAULT_CONFIG)
+        with patch("studio.server.StudioHTTPServer") as bind, patch("studio.server.Thread") as thread:
+            server = bind.return_value
+            server.server_port = 49152
+            bind.side_effect = [OSError(EADDRINUSE, "Port occupied"), server]
+
+            serve(DEFAULT_CONFIG, config, open_browser=True)
+
+            self.assertEqual(thread.call_args.kwargs["args"], ("http://127.0.0.1:49152",))
+            thread.return_value.start.assert_called_once()
+
     def test_eta_uses_batch_rate_and_tracks_remaining_seeds_in_the_experiment(self):
         def run(experiment, state, history, **extra):
             return dict(experiment=experiment, state=state, history=history, epochs=5, **extra)

@@ -12,8 +12,9 @@ import socket
 from statistics import median
 import subprocess
 import sys
-from threading import Lock
+from threading import Lock, Thread
 import time
+import webbrowser
 from zipfile import BadZipFile, ZipFile
 
 import psutil
@@ -465,7 +466,7 @@ class StudioHTTPServer(ThreadingHTTPServer):
         super().server_bind()
 
 
-def serve(config_path, config, port=None):
+def serve(config_path, config, port=None, *, open_browser=False):
     studio = Studio(config_path, config)
 
     class Handler(BaseHTTPRequestHandler):
@@ -548,7 +549,10 @@ def serve(config_path, config, port=None):
             ) from None
 
     with server:
-        print(f"Training Studio is running at http://127.0.0.1:{server.server_port}", flush=True)
+        url = f"http://127.0.0.1:{server.server_port}"
+        print(f"Training Studio is running at {url}", flush=True)
+        if open_browser:
+            Thread(target=webbrowser.open, args=(url,), daemon=True).start()
         try:
             server.serve_forever()
         except KeyboardInterrupt:

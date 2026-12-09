@@ -18,6 +18,7 @@ def main():
         "--port", type=int,
         help="Local HTTP port. Defaults to 8769 with a free-port fallback. Use 0 for any free port.",
     )
+    studio_parser.add_argument("--open-browser", action="store_true", help="Open Studio in the default browser")
     baseline_parser = commands.add_parser("baseline", help="Predict on validation images with COCO YOLOv8n")
     baseline_parser.add_argument("--device", help="GPU index or cpu")
     for stage, help_text in (
@@ -47,7 +48,7 @@ def main():
     if args.stage == "studio":
         from studio import serve
 
-        serve(config_path, config, args.port)
+        serve(config_path, config, args.port, open_browser=args.open_browser)
         return
 
     configure_runtime()

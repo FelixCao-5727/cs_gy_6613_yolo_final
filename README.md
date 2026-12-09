@@ -19,13 +19,19 @@ Run the rest of the commands from the folder containing `pyproject.toml`. If `uv
 
 ## Run the Model Training Studio
 
-Start Training Studio from the repository root and keep the PowerShell terminal open.
+On Windows, run the launcher from the repository root. It starts Studio and opens the default browser. Keep the terminal open while using Studio.
+
+```powershell
+py "model training studio.py"
+```
+
+You can also start Studio directly from PowerShell and open the address it prints.
 
 ```powershell
 uv run --locked python -m traffic_signs studio
 ```
 
-Open the address printed in PowerShell. Studio tries port 8769 first and requests a free port if it is occupied or reserved by Windows. The default configuration runs **E4-revised** and **E5-revised**. The dashboard and **Graph viewer** also display locally available E1–E5 and pilot results. To operate Studio with another experiment plan, pass `--config` before `studio`.
+Studio tries port 8769 first and requests a free port if it is occupied or reserved by Windows. The default configuration runs **E4-revised** and **E5-revised**. The dashboard and **Graph viewer** also display locally available E1–E5 and pilot results. To operate Studio with another experiment plan, pass `--config` before `studio`.
 
 The GPU-labeled **E4-revised** and **E5-revised** entries show published curves and benchmarks from the checked-in results bundles. Entries without a GPU label show local training. Graph viewer lists the paper runs first, including the matched RTX 5070 results when their bundles are available.
 
@@ -424,5 +430,6 @@ Use the same [experiment config](configs/) for each stage. In the table, `<outpu
 | Summarize results | [Report code](reporting/summary.py) | Saved per-seed `metrics.json` files | Tables and plots under `<output>/report/` |
 | Export an Excel log | [Excel exporter](reporting/excel_log.py) | Saved training records, available evaluation metrics, and the [workbook template](reporting/assets/templates/training_log_template.xlsx) | `<output>/train/<experiment>/results.xlsx` |
 | Submit experiment results | [Results PR checklist](#submit-experiment-results-in-a-pull-request) | Per-seed epoch histories, evaluation artifacts, and summary tables | `docs/results/<experiment>/` |
+| Launch Training Studio | [Python launcher](model%20training%20studio.py) | Locked Python environment and the default Studio config | Opens the dashboard in the default browser |
 | Work on the Training Studio | [Server, pages, and assets](studio/) | Experiment config and training and evaluation files | Dashboard at `/` and graph viewer at `/graphs` |
 
