@@ -307,6 +307,47 @@ Validation selected a confidence threshold of 0.20 and an NMS IoU threshold of 0
 
 The per-seed test metrics are saved locally in `runs/gtsdb/evaluation/E2/seed-*/metrics.json`. The generated tables and plots are in `runs/gtsdb/report/E2-seeds-42_123_2026/`.
 
+### Experiment 4 revised results (RTX 5070 Laptop GPU)
+
+E4-revised fine-tuned COCO-pretrained YOLOv8n with the `enhanced-no-fog` augmentation (brightness, contrast, blur, and geometry) at 1280 px, using `configs/experiments-revised-final.toml`. This run repeats E4-revised on the RTX 5070 Laptop GPU used for E5-revised, so the two experiments can be compared on one machine. The earlier RTX 4060 Laptop GPU run is in [`docs/results/e4-revised/`](docs/results/e4-revised/README.md). All three seeds stopped early under the 30-epoch patience.
+
+| Seed | Epochs run | Peak validation epoch | Peak validation mAP50–95 | Training time (h) |
+| --- | ---: | ---: | ---: | ---: |
+| 42 | 105 | 75 | 85.69% | 1.06 |
+| 123 | 118 | 88 | 85.38% | 1.20 |
+| 2026 | 159 | 129 | 86.75% | 1.62 |
+
+Peak validation mAP50–95 averaged **85.94%**. Clean test mAP50–95 averaged **88.40%** with a sample standard deviation of **0.29 percentage points**.
+
+| Seed | Test mAP50 | Test mAP50–95 | Tuned small-sign recall | p95 latency (ms) | Checkpoint (MiB) |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 42 | 98.49% | 88.15% | 95.83% | 12.83 | 6.05 |
+| 123 | 99.02% | 88.72% | 95.00% | 19.23 | 6.05 |
+| 2026 | 98.15% | 88.33% | 95.83% | 17.99 | 6.05 |
+| **Mean** | **98.55%** | **88.40%** | **95.56%** | **16.68** | **6.05** |
+
+Validation selected an NMS IoU threshold of 0.45 for all three seeds, with a confidence threshold of 0.50 for seeds 42 and 123 and 0.10 for seed 2026. Mean test F1 was 96.83% at the default thresholds and 97.08% at the tuned thresholds. The latency benchmark used PyTorch FP32, batch size 1, 10 warm-up images, and 100 timed images per seed on an NVIDIA GeForce RTX 5070 Laptop GPU. Each checkpoint had 3,011,628 model parameters.
+
+| Synthetic test condition | Mean mAP50–95 | Drop from clean (percentage points) |
+| --- | ---: | ---: |
+| Reduced brightness | 65.90% | 22.50 |
+| Gaussian blur | 84.83% | 3.56 |
+| Fog | 56.19% | 32.21 |
+| Rain | 87.74% | 0.65 |
+
+Fog and rain were held out from training.
+
+E4-revised and E5-revised were both trained and benchmarked on the same GPU, so their matched seeds can be compared directly. The differences are computed from unrounded values.
+
+| Seed | E4-revised (YOLOv8n) test mAP50–95 | E5-revised (YOLO11n) test mAP50–95 | Difference (percentage points) |
+| --- | ---: | ---: | ---: |
+| 42 | 88.15% | 89.48% | +1.33 |
+| 123 | 88.72% | 88.89% | +0.17 |
+| 2026 | 88.33% | 89.39% | +1.07 |
+| **Mean** | **88.40%** | **89.25%** | **+0.86** |
+
+YOLO11n scored higher on every matched seed with 14% fewer parameters (2,590,620 against 3,011,628). Three seeds are too few to call the 0.86-point mean difference conclusive (paired t-test, p ≈ 0.13). Mean latency was 11.83 ms for E4-revised and 12.98 ms for E5-revised; the gap comes from one slower E5-revised benchmark (seed 42, 16.0 ms), and the other two E5-revised seeds measured 11.5 and 11.4 ms. The per-seed epoch histories, evaluation metrics, summary tables, and matched differences are in [`docs/results/e4-revised-rtx5070/`](docs/results/e4-revised-rtx5070/README.md).
+
 ### Experiment 5 revised results
 
 E5-revised fine-tuned COCO-pretrained YOLO11n with the `enhanced-no-fog` augmentation (brightness, contrast, blur, and geometry) at 1280 px, using `configs/experiments-revised-final.toml`. All three seeds stopped early under the 30-epoch patience.
