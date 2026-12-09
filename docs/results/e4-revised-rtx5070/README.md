@@ -47,22 +47,6 @@ E5-revised scored higher on all three matched seeds. With three seeds, the mean 
 
 ## View the curves in Studio
 
-Run these commands from a fresh checkout. They restore the saved curves and benchmark data to the output paths used by the final config.
+Start Studio with `uv run --locked python -m traffic_signs studio`. Select **E4-revised (RTX 5070)** on the dashboard or in **Graph viewer**. Studio reads this archive directly. To compare the saved curves, also select **E5-revised (RTX 5070)** or **E4-revised (RTX 4060)** in Graph viewer.
 
-```powershell
-$bundle = 'docs/results/e4-revised-rtx5070'
-$output = 'runs/gtsdb-revised-final'
-foreach ($seed in 42, 123, 2026) {
-    $trainingRun = "$output/train/E4-revised/seed-$seed"
-    $evaluationRun = "$output/evaluation/E4-revised/seed-$seed"
-    New-Item -ItemType Directory -Force -Path $trainingRun, $evaluationRun | Out-Null
-    Copy-Item -LiteralPath "$bundle/training/seed-$seed/results.csv" -Destination "$trainingRun/results.csv"
-    Copy-Item -LiteralPath "$bundle/metrics/seed-$seed.json" -Destination "$evaluationRun/metrics.json"
-    Copy-Item -LiteralPath "$bundle/thresholds/seed-$seed.csv" -Destination "$evaluationRun/validation_thresholds.csv"
-}
-uv run --locked python -m traffic_signs --config configs/experiments-revised-final.toml studio
-```
-
-Open **Graph viewer**, check the seeds under **E4-revised**, and select a curve. The archived files provide the saved curves and metrics. Training resumes and model inference require the separately stored checkpoints.
-
-This bundle and [`docs/results/e4-revised/`](../e4-revised/README.md) restore to the same `E4-revised` paths, so Studio shows whichever bundle was restored last. Restore one of the two at a time.
+Training resumes and model inference require the separately stored checkpoints.
