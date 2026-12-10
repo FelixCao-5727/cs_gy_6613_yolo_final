@@ -41,6 +41,7 @@ h2 { font-size: 16px; font-weight: 650; }
 .panel { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 18px; min-width: 0; }
 .field-heading { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; margin: 16px 0 6px; }
 .sidebar label { color: var(--muted); }
+.unrun-toggle { display: flex; align-items: center; gap: 6px; margin-top: 8px; font-size: 12px; cursor: pointer; }
 select, button, .action-link { color: inherit; font: inherit; background: #101521; border: 1px solid #414c64; border-radius: 6px; padding: 8px 11px; }
 select { width: 100%; }
 button { cursor: pointer; min-height: 36px; }

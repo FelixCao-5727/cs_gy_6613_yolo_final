@@ -47,6 +47,6 @@ E5-revised scored higher on all three matched seeds. With three seeds, the mean 
 
 ## View the curves in Studio
 
-Start Studio with `uv run --locked python -m traffic_signs studio`. Select **E4-revised (RTX 5070)** on the dashboard or in **Graph viewer**. Studio reads this archive directly. To compare the saved curves, also select **E5-revised (RTX 5070)** or **E4-revised (RTX 4060)** in Graph viewer.
+Start Studio with `uv run --locked python -m traffic_signs studio`. Select **E4-revised · RTX 5070** on the dashboard or in **Graph viewer**. Studio reads this archive directly. To compare the saved curves, also select **E5-revised · RTX 5070** or **E4-revised · RTX 4060** in Graph viewer.
 
 Training resumes and model inference require the separately stored checkpoints.

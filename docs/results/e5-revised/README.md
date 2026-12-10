@@ -33,7 +33,7 @@ Robustness values are mAP@50–95 on the indicated corrupted test images. Latenc
 
 ## View the curves in Studio
 
-Start Studio with the default configuration and select **E5-revised (RTX 5070)** on the dashboard or in **Graph viewer**. Studio reads the archive directly from this folder.
+Start Studio with the default configuration and select **E5-revised · RTX 5070** on the dashboard or in **Graph viewer**. Studio reads the archive directly from this folder.
 
 For command-line reporting, these commands copy the archived curves and benchmark data to the output paths used by the final config in a fresh checkout.
 
