@@ -9,16 +9,17 @@ let legendKey;
 let comparisonDataKey;
 
 function renderRunList() {
-    const key = JSON.stringify(graphRuns.map((run) => [run.id, run.epochs]));
+    const visibleRuns = graphRuns.filter((run) => run.history.length > 0);
+    const key = JSON.stringify(visibleRuns.map((run) => [run.id, run.epochs]));
     if (key === runListKey) return;
     runListKey = key;
 
     const groups = new Map();
-    for (const run of graphRuns) {
+    for (const run of visibleRuns) {
         if (!groups.has(run.experiment)) {
             const group = document.createElement("fieldset");
             const legend = document.createElement("legend");
-            legend.textContent = run.experiment;
+            legend.textContent = experimentName(run.experiment);
             group.append(legend);
             const rank = run.epochs === 200 ? paperExperiments.indexOf(run.experiment) : -1;
             groups.set(run.experiment, { group, order: rank === -1 ? paperExperiments.length : rank });
@@ -35,8 +36,8 @@ function renderRunList() {
     const orderedGroups = [...groups.values()].sort((first, second) => first.order - second.order);
     runList.replaceChildren(...orderedGroups.map(({ group }) => group));
     const empty = element("graph-runs-empty");
-    empty.hidden = Boolean(graphRuns.length);
-    if (!empty.hidden) empty.textContent = "No test runs are configured.";
+    empty.hidden = visibleRuns.length > 0;
+    if (!empty.hidden) empty.textContent = "No saved epoch data yet.";
 }
 
 function renderGraph() {

@@ -33,4 +33,4 @@ Robustness values are mAP@50–95 on the indicated corrupted test images. Latenc
 
 ## View the curves in Studio
 
-Start Studio with `uv run --locked python -m traffic_signs studio`. Select **E4-revised (RTX 4060)** on the dashboard or in **Graph viewer**. Studio reads the saved curves and benchmarks directly from this folder. Training resumes and model inference require the separately stored checkpoints.
+Start Studio with `uv run --locked python -m traffic_signs studio`. Select **E4-revised · RTX 4060** on the dashboard or in **Graph viewer**. Studio reads the saved curves and benchmarks directly from this folder. Training resumes and model inference require the separately stored checkpoints.

@@ -3,6 +3,19 @@ const text = (id, value) => { element(id).textContent = value ?? "—"; };
 const format = (value, digits = 3) => value == null ? "—" : Number(value).toFixed(digits);
 const percent = (value) => value == null ? "—" : (value * 100).toFixed(1) + "%";
 const states = { active: "Training", paused: "Paused", complete: "Complete", pending: "Pending", incomplete: "Interrupted" };
+const experimentNames = new Map([
+    ["E1", "E1 · From scratch"],
+    ["E2", "E2 · COCO pretrained"],
+    ["E3", "E3 · Standard augmentation"],
+    ["E4", "E4 · Enhanced augmentation"],
+    ["E5", "E5 · YOLO11n, enhanced"],
+    ["E4-revised", "E4-revised · Local"],
+    ["E5-revised", "E5-revised · Local"],
+    ["E4-revised (pilot)", "E4-revised · Pilot"],
+    ["E4-revised (RTX 4060)", "E4-revised · RTX 4060"],
+    ["E4-revised (RTX 5070)", "E4-revised · RTX 5070"],
+    ["E5-revised (RTX 5070)", "E5-revised · RTX 5070"],
+]);
 
 let snapshot;
 let shownRun;
@@ -52,14 +65,14 @@ function initializeTheme(redraw) {
     const themeButton = element("studio-theme");
     const themeKey = "traffic-signs-studio-theme";
     function applyTheme(value) {
-        const theme = value === "endfield" ? "endfield" : "studio";
+        const theme = value === "studio" ? "studio" : "endfield";
         document.documentElement.dataset.theme = theme;
         themeButton.textContent = theme === "endfield" ? "Studio UI" : "Switch to Endfield";
     }
     try {
         applyTheme(localStorage.getItem(themeKey));
     } catch {
-        applyTheme("studio");
+        applyTheme("endfield");
     }
     themeButton.addEventListener("click", () => {
         const theme = document.documentElement.dataset.theme === "endfield" ? "studio" : "endfield";
@@ -100,12 +113,22 @@ function choices(id, values, selected, labelFor = (value) => value) {
     select.disabled = values.length === 0;
 }
 
+function experimentName(name) {
+    return experimentNames.get(name) ?? name;
+}
+
 function experimentLabel(name, runs, activeExperiment) {
     const seeds = runs.filter((run) => run.experiment === name);
+    const label = experimentName(name);
     if (name === activeExperiment || seeds.some((run) => run.state === "active" || run.state === "paused")) {
-        return name + " · In progress";
+        return label + " · In progress";
     }
-    return name + (seeds.some((run) => run.state !== "pending") ? " · Ran" : " · Not run");
+    return label + (seeds.some((run) => run.state !== "pending") ? " · Ran" : " · Pending");
+}
+
+function visibleStudioRuns() {
+    const showUnrun = element("show-unrun").checked;
+    return snapshot.runs.filter((run) => run.state !== "pending" || (showUnrun && !run.reference));
 }
 
 function renderStatus(label, { eta = "", saving = false, checkpoint = null, training = false } = {}) {
@@ -170,16 +193,25 @@ function renderHeader(status) {
 function render() {
     renderHeader(snapshot);
     const runs = snapshot.runs;
-    const selected = runs.find((run) => run.id === (followActive ? snapshot.active : shownRun)) ??
-        runs.find((run) => run.id === shownRun) ?? runs.findLast((run) => !run.reference && run.state === "complete") ??
-        runs.find((run) => !run.reference) ?? runs[0];
-    if (!selected) return;
+    const canShowUnrun = runs.some((run) => !run.reference && run.state === "pending");
+    element("show-unrun").closest("label").hidden = !canShowUnrun;
+    const visible = visibleStudioRuns();
+    const selected = visible.find((run) => run.id === (followActive ? snapshot.active : shownRun)) ??
+        visible.find((run) => run.id === shownRun) ?? visible.findLast((run) => !run.reference && run.state === "complete") ??
+        visible.find((run) => !run.reference) ?? visible[0];
+    const seeds = visible.filter((run) => run.experiment === selected?.experiment).map((run) => String(run.seed));
+    choices("experiment", [...new Set(visible.map((run) => run.experiment))], selected?.experiment ?? "",
+        (name) => experimentLabel(name, runs, snapshot.job?.experiment));
+    choices("seed", seeds, selected ? String(selected.seed) : "");
+    if (!selected) {
+        shownRun = undefined;
+        element("start").disabled = true;
+        text("run-title", "No saved run selected");
+        text("start-note", canShowUnrun ? "Enable Show unrun experiments to select a training run." : "No saved runs yet.");
+        return;
+    }
     shownRun = selected.id;
     const experimentRuns = runs.filter((run) => run.experiment === selected.experiment);
-    const seeds = experimentRuns.map((run) => String(run.seed));
-    choices("experiment", [...new Set(runs.map((run) => run.experiment))], selected.experiment,
-        (name) => experimentLabel(name, runs, snapshot.job?.experiment));
-    choices("seed", seeds, String(selected.seed));
     element("follow").disabled = !snapshot.active || (followActive && snapshot.active === shownRun);
     const paused = Boolean(snapshot.job?.paused);
     const pendingSeeds = experimentRuns.some((run) => run.state === "pending");
@@ -214,12 +246,12 @@ function render() {
     const latest = history.at(-1);
     const progress = selected.progress;
     const timing = selected.timing;
-    const completed = runs.filter((run) => run.state === "complete").length;
+    const completed = visible.filter((run) => run.state === "complete").length;
     const epoch = progress?.epoch ?? latest?.epoch ?? 0;
     const epochs = progress?.epochs ?? selected.epochs;
     text("run-title", runLabel(selected));
     const runState = selected.reference && selected.state === "incomplete" ? "Incomplete" : states[selected.state];
-    text("run-caption", runState + " · " + completed + " of " + runs.length + " runs complete");
+    text("run-caption", runState + " · " + completed + " of " + visible.length + " runs complete");
     text("epoch-count", epoch + " / " + epochs);
     updateProgress("epoch-progress", latest?.epoch ?? 0, epochs);
     text("batch-count", progress ? progress.batch + " / " + progress.batches : "—");
@@ -357,7 +389,7 @@ function drawChart(id, series, isPercentage, showEmpty = false) {
 }
 
 function runLabel(run) {
-    return run.experiment + " · Seed " + run.seed;
+    return experimentName(run.experiment) + " · Seed " + run.seed;
 }
 
 async function loadStudioStatus() {
@@ -418,9 +450,10 @@ function initializeStudio() {
         if (run) renderCharts(run);
     });
 
+    element("show-unrun").addEventListener("change", render);
     element("experiment").addEventListener("change", () => {
         followActive = false;
-        const selected = snapshot.runs.filter((run) => run.experiment === element("experiment").value);
+        const selected = visibleStudioRuns().filter((run) => run.experiment === element("experiment").value);
         shownRun = (selected.find((run) => String(run.seed) === element("seed").value) ?? selected[0]).id;
         render();
     });

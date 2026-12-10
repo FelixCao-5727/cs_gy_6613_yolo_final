@@ -1,9 +1,9 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" data-theme="endfield">
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <meta name="color-scheme" content="dark light">
+    <meta name="color-scheme" content="light dark">
     <title>Model Training Studio</title>
     <link rel="stylesheet" href="/studio.css">
     <script src="/studio.js" defer></script>
@@ -18,7 +18,7 @@
                         <span class="title-text">Model Training Studio</span>
                         <img class="endfield-title" src="/endfield-title.png" width="2048" height="617" alt="FelixCao-5727’s Model Training Studio">
                     </h1>
-                    <span class="header-version">v3.2.5-pre</span>
+                    <span class="header-version">v3.2.5-release</span>
                 </div>
             </div>
             <span class="header-code" aria-hidden="true">
@@ -32,7 +32,7 @@
                 <button id="pause" type="button" disabled>Pause</button>
                 <button id="resume" type="button" disabled>Resume</button>
                 <a id="open-graph" class="action-link" href="/graphs">Graph viewer</a>
-                <button id="studio-theme" type="button">Switch to Endfield</button>
+                <button id="studio-theme" type="button">Studio UI</button>
             </div>
         </div>
         <div class="telemetry">
@@ -60,6 +60,10 @@
                     <span class="estimate" id="experiment-eta" title="Remaining training time across the experiment’s configured seeds">—</span>
                 </div>
                 <select id="experiment" disabled></select>
+                <label class="unrun-toggle" hidden>
+                    <input id="show-unrun" type="checkbox" autocomplete="off">
+                    Show unrun experiments
+                </label>
                 <div class="field-heading">
                     <label for="seed">Seed</label>
                     <span class="estimate" id="seed-eta" title="Remaining training time for this seed at the configured epoch cap">—</span>

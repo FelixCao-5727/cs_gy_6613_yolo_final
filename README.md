@@ -33,13 +33,13 @@ uv run --locked python -m traffic_signs studio
 
 Studio tries port 8769 first and requests a free port if it is occupied or reserved by Windows. The default configuration runs **E4-revised** and **E5-revised**. The dashboard and **Graph viewer** also display locally available E1–E5 and pilot results. To operate Studio with another experiment plan, pass `--config` before `studio`.
 
-The GPU-labeled **E4-revised** and **E5-revised** entries show published curves and benchmarks from the checked-in results bundles. Entries without a GPU label show local training. Graph viewer lists the paper runs first, including the matched RTX 5070 results when their bundles are available.
+The GPU-labeled **E4-revised** and **E5-revised** entries show published curves and benchmarks from the checked-in results bundles. The entries labeled **Local** show training on this machine. Graph viewer lists paper runs first and shows seeds with saved epoch data.
 
 To request a free port every time, add `--port 0`. To require a specific port, pass its number with `--port`.
 
 ### Train and recover a run
 
-1. On a fresh clone, [prepare GTSDB](#run-the-experiment-pipeline) before starting training. Select an **Experiment** and a **Seed** to see its settings and saved progress.
+1. On a fresh clone, [prepare GTSDB](#run-the-experiment-pipeline) before starting training. Select an **Experiment** and a **Seed** to see its settings and saved progress. Enable **Show unrun experiments** to select an experiment that has yet to start.
 2. Click **Start training** to train its configured seeds. Use **Follow active run** to track the current seed. Training logs are written to `studio-training.log` under the selected config’s `training.output`.
 3. To pause, click **Pause** and wait for **Checkpoint saved** before restarting the computer. After reboot, reopen Studio with the same configuration and click **Resume**. **Stop training** ends the job and can discard the current epoch.
 
@@ -49,7 +49,7 @@ Pause checkpoints preserve completed epochs, model and optimizer state, and earl
 
 In **Graph viewer**, check the seeds in the **Test runs** sidebar and choose a **Curve**. The graph opens empty, and the table shows the selected metric by epoch for each checked seed. The dashboard shows held-out benchmarks after [evaluation produces `metrics.json`](#check-evaluation-data-and-model-performance).
 
-Use the theme button to switch between Studio and Endfield. Endfield’s scrolling banner shows job status, GPU readings, and estimated time remaining across the active experiment’s seeds. Early stopping can shorten the estimate. The banner’s pause control freezes the scroll while its readings continue to update.
+Endfield is the default theme. The theme button switches between Endfield and Studio, and your browser remembers your choice. Endfield’s scrolling banner shows job status, GPU readings, and estimated time remaining across the active experiment’s seeds. Early stopping can shorten the estimate. The banner’s pause control freezes the scroll while its readings continue to update.
 
 ## Dataset folders
 
@@ -178,7 +178,7 @@ uv run --locked python -m traffic_signs --config $experimentConfig plan
 uv run --locked python -m traffic_signs --config $experimentConfig studio
 ```
 
-In [Training Studio](http://127.0.0.1:8769/), select **E6** and click **Start training**. Use **Seed** to inspect individual repeats. After training finishes, evaluate the experiment from a second terminal.
+In [Training Studio](http://127.0.0.1:8769/), enable **Show unrun experiments**, select **E6**, and click **Start training**. Use **Seed** to inspect individual repeats. After training finishes, evaluate the experiment from a second terminal.
 
 ```powershell
 uv run --locked python -m traffic_signs --config configs/local/gtsdb-960.toml evaluate --experiment E6
